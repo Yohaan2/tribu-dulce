@@ -51,3 +51,10 @@ export function formatDateShort(dateString: string | Date): string {
     year: 'numeric',
   }).format(date);
 }
+
+/** Primera letra del primer y del último nombre. */
+export function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const last = parts.length > 1 ? parts[parts.length - 1] : '';
+  return `${parts[0].charAt(0)}${last.charAt(0)}`.toUpperCase();
+}
