@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { ShieldCheck, UserCheck, Lock, Mail, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth.store';
 import { setClientAuth } from '@/lib/auth/client';
+import { safeReturnPath } from '@/lib/navigation';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -47,7 +48,7 @@ export default function LoginPage() {
       const { token, user } = result.data;
       setClientAuth(token, user);
       setUser(user);
-      router.push('/dashboard');
+      router.replace(safeReturnPath(new URLSearchParams(window.location.search).get('redirect')));
     } catch (err: any) {
       setError(err.message || 'Error al iniciar sesión');
     } finally {

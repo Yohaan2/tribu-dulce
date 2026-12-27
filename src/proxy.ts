@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
   const token = request.cookies.get('auth_token')?.value;
   const user = token ? verifyToken(token) : null;
 
-  if (!user) return matches(path, PROTECTED) ? redirectTo('/login') : NextResponse.next();
+  if (!user) return matches(path, PROTECTED) ? redirectTo(`/login?redirect=${encodeURIComponent(path)}`) : NextResponse.next();
 
   if (path === '/login' || path === '/') return redirectTo('/dashboard');
   if (user.role === 'EMPLOYEE' && matches(path, NOT_FOR_SELLERS)) return redirectTo('/dashboard');

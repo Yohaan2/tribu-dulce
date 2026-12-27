@@ -6,6 +6,7 @@ import { POST as logout } from '@/app/api/auth/logout/route';
 import { GET as me } from '@/app/api/auth/me/route';
 import { POST as createClientRoute } from '@/app/api/clients/route';
 import { proxy } from '@/proxy';
+import { safeReturnPath } from '@/lib/navigation';
 import { hashPassword } from '@/lib/auth/password';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { apiRequest, closeTestDatabase, createTestDatabase, createUser } from './helpers';
@@ -70,12 +71,19 @@ test('un login correcto deja la cookie de sesión', async () => {
   assert.match(response.headers.get('set-cookie') || '', /auth_token=ey.*HttpOnly/i);
 });
 
+test('tras el login solo se vuelve a pantallas de la app', () => {
+  assert.equal(safeReturnPath('/sales-history'), '/sales-history');
+  for (const value of [null, '', '/login', '//malo.example', '/\\malo.example', 'https://malo.example', 'javascript:alert(1)', '/api/x']) {
+    assert.equal(safeReturnPath(value), '/dashboard');
+  }
+});
+
 test('el proxy redirige según la sesión y el rol', async () => {
   const [admin, seller, root] = await Promise.all([createUser('ADMIN'), createUser('EMPLOYEE'), createUser('SUPERADMIN')]);
   const go = (path: string, token?: string) => proxy(new NextRequest(`http://localhost${path}`, { headers: token ? { cookie: `auth_token=${token}` } : {} }))
     .headers.get('location')?.replace('http://localhost', '');
-  assert.equal(go('/sales'), '/login');
-  assert.equal(go('/sales', 'basura'), '/login');
+  assert.equal(go('/sales'), '/login?redirect=%2Fsales');
+  assert.equal(go('/sales', 'basura'), '/login?redirect=%2Fsales');
   assert.equal(go('/login'), undefined);
   assert.equal(go('/login', admin.token), '/dashboard');
   assert.equal(go('/products', seller.token), '/dashboard');

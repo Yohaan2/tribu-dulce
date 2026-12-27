@@ -25,10 +25,16 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
     setClientAuth(data.token, data.user);
     return data.user;
   } catch (error) {
-    const cachedUser = token ? getClientUser() : null;
+    const cachedUser = getStoredUser();
     if (cachedUser) return cachedUser;
     throw error;
   }
+}
+
+/** Usuario guardado con un token vigente: permite pintar la app antes de que el servidor confirme la sesión. */
+export function getStoredUser(): UserProfile | null {
+  const token = getClientToken();
+  return token && !isTokenExpired(token) ? getClientUser() : null;
 }
 
 /** Cierra la sesión en el servidor y luego en el teléfono. Si el servidor no responde, no cierra nada. */

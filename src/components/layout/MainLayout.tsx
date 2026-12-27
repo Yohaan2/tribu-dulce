@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth.store';
+import { AppSkeleton } from './AppSkeleton';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -39,13 +40,7 @@ export function MainLayout({ children, title }: MainLayoutProps) {
     );
   }
 
-  if (loading || !user || forbidden) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center" role="status">
-        <p className="text-sm font-bold text-[#541919]">Cargando...</p>
-      </main>
-    );
-  }
+  if (loading || !user || forbidden) return <AppSkeleton title={title} />;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background-alt text-foreground font-sans">

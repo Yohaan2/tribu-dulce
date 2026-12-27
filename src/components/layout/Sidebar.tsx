@@ -24,7 +24,8 @@ import Image from 'next/image';
 import localFont from 'next/font/local';
 
 const rtlKawthar = localFont({
-  src: '../../fonts/RTL-Kawthar-Regular.ttf',
+  // Solo contiene las letras de "Tribu Dulce"
+  src: '../../fonts/tribu-dulce-logo.woff2',
   display: 'swap',
 });
 
