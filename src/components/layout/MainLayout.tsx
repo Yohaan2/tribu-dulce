@@ -8,6 +8,7 @@ import { Header } from './Header';
 import { Breadcrumbs } from './Breadcrumbs';
 import { Container } from './Container';
 import { BottomNavigation } from './BottomNavigation';
+import { LoadError } from '@/components/ui/load-error';
 import { cn } from '@/lib/utils';
 
 interface MainLayoutProps {
@@ -18,7 +19,7 @@ interface MainLayoutProps {
 export function MainLayout({ children, title }: MainLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useAuthStore();
+  const { user, loading, sessionError, initializeAuth } = useAuthStore();
   // Automatically close the mobile sidebar drawer when the route changes
   const [mobileState, setMobileState] = useState({ pathname, open: false });
   const isMobileOpen = mobileState.pathname === pathname && mobileState.open;
@@ -26,11 +27,25 @@ export function MainLayout({ children, title }: MainLayoutProps) {
     || pathname === '/users' && user?.role !== 'SUPERADMIN';
 
   useEffect(() => {
-    if (!loading && !user) router.replace('/login');
+    if (!loading && !user && !sessionError) router.replace('/login');
     else if (!loading && forbidden) router.replace('/dashboard');
-  }, [loading, user, forbidden, router]);
+  }, [loading, user, sessionError, forbidden, router]);
 
-  if (loading || !user || forbidden) return null;
+  if (sessionError) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-6">
+        <LoadError what="tu sesión" onRetry={initializeAuth} isRetrying={loading} />
+      </main>
+    );
+  }
+
+  if (loading || !user || forbidden) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center" role="status">
+        <p className="text-sm font-bold text-[#541919]">Cargando...</p>
+      </main>
+    );
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background-alt text-foreground font-sans">

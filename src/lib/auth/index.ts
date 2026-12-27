@@ -1,61 +1,43 @@
 import { UserProfile } from '@/types';
 import { getClientToken, getClientUser, setClientAuth, clearClientAuth, isTokenExpired } from './client';
 
-export interface AuthUserResponse {
-  user: UserProfile;
-  token?: string;
-}
+/**
+ * Usuario de la sesión actual, o null si no hay sesión.
+ * Lanza un error si no se puede saber (sin red y sin datos guardados), para no confundirlo con "sin sesión".
+ */
+export async function getCurrentUser(): Promise<UserProfile | null> {
+  const stored = getClientToken();
+  const token = stored && !isTokenExpired(stored) ? stored : null;
 
-class AuthClient {
-  async getCurrentUser(): Promise<UserProfile | null> {
-    const token = getClientToken();
-    const cachedUser = getClientUser();
+  try {
+    // Sin token guardado, el servidor usa la cookie de sesión
+    const res = await fetch('/api/auth/me', {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
 
-    if (!token || isTokenExpired(token)) {
+    if (res.status === 401) {
       clearClientAuth();
       return null;
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    try {
-      // Intentar validar contra el endpoint /api/auth/me para estar seguros
-      const res = await fetch('/api/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (res.ok) {
-        const { data } = await res.json();
-        if (data?.user) {
-          setClientAuth(data.token || token, data.user);
-          return data.user;
-        }
-      } else if (res.status === 401) {
-        clearClientAuth();
-        return null;
-      }
-    } catch (error) {
-      console.error('Error verificando sesión postgres:', error);
-    }
-
-    // Fallback al cache del cliente si falló la red pero el token no está expirado
-    return cachedUser;
-  }
-
-  async logout(): Promise<void> {
-    const token = getClientToken();
-    clearClientAuth();
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-    } catch (error) {
-      console.error('Error al llamar logout endpoint:', error);
-    }
+    const { data } = await res.json();
+    setClientAuth(data.token, data.user);
+    return data.user;
+  } catch (error) {
+    const cachedUser = token ? getClientUser() : null;
+    if (cachedUser) return cachedUser;
+    throw error;
   }
 }
 
-export const authProvider = new AuthClient();
+/** Cierra la sesión en el servidor y luego en el teléfono. Si el servidor no responde, no cierra nada. */
+export async function logout(): Promise<void> {
+  const token = getClientToken();
+  const res = await fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  clearClientAuth();
+}

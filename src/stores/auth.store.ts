@@ -1,48 +1,40 @@
 import { create } from 'zustand';
-import { UserProfile, UserRole } from '@/types';
-import { authProvider } from '@/lib/auth';
+import { UserProfile } from '@/types';
+import { getCurrentUser, logout } from '@/lib/auth';
 
 interface AuthState {
   user: UserProfile | null;
   loading: boolean;
+  /** No se pudo comprobar la sesión (por ejemplo, sin conexión). No significa que esté cerrada. */
+  sessionError: boolean;
   setUser: (user: UserProfile | null) => void;
-  setLoading: (loading: boolean) => void;
   logout: () => Promise<void>;
   initializeAuth: () => Promise<void>;
-  hasRole: (roles: UserRole[]) => boolean;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   loading: true,
-  setUser: (user) => set({ user }),
-  setLoading: (loading) => set({ loading }),
+  sessionError: false,
+  setUser: (user) => set({ user, loading: false, sessionError: false }),
   initializeAuth: async () => {
     set({ loading: true });
     try {
-      const user = await authProvider.getCurrentUser();
-      set({ user, loading: false });
+      set({ user: await getCurrentUser(), loading: false, sessionError: false });
     } catch (error) {
-      console.error('Error inicializando auth:', error);
-      set({ user: null, loading: false });
+      console.error('No se pudo comprobar la sesión:', error);
+      set({ user: null, loading: false, sessionError: true });
     }
   },
   logout: async () => {
-    set({ loading: true });
     try {
-      await authProvider.logout();
-      set({ user: null, loading: false });
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
-      }
+      await logout();
     } catch (error) {
       console.error('Error al cerrar sesión:', error);
-      set({ loading: false });
+      alert('No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.');
+      return;
     }
-  },
-  hasRole: (roles) => {
-    const user = get().user;
-    if (!user) return false;
-    return roles.includes(user.role);
+    // Carga completa, para no dejar en memoria datos de la sesión anterior
+    window.location.replace('/login');
   },
 }));

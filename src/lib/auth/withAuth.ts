@@ -9,63 +9,72 @@ export interface AuthenticatedRequest extends Request {
 
 export type AuthenticatedHandler = (
   req: AuthenticatedRequest,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   context?: any
 ) => Promise<Response> | Response;
 
-export function withAuth(handler: AuthenticatedHandler) {
-  return async (req: Request, context?: any) => {
-    // 1. Extraer token del header Authorization
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: Missing or invalid token' },
-        { status: 401 }
-      );
-    }
+function getCookie(req: Request, name: string): string | null {
+  const pair = (req.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return pair ? decodeURIComponent(pair.slice(name.length + 1)) : null;
+}
 
-    const token = authHeader.substring(7);
-    
-    // 2. Verificar token con verifyToken()
-    const payload = verifyToken(token);
+/** El navegador envía la cookie solo, así que al escribir con ella la petición debe salir de la propia app. */
+function isSafeForCookie(req: Request): boolean {
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  const origin = req.headers.get('origin');
+  return !!origin && URL.canParse(origin) && new URL(origin).host === (req.headers.get('host') || new URL(req.url).host);
+}
+
+/** Sesión de la petición: cabecera Authorization o, si falta o venció, la cookie. */
+export function getTokenPayload(req: Request): TokenPayload | null {
+  const header = req.headers.get('Authorization');
+  const fromHeader = header?.startsWith('Bearer ') ? verifyToken(header.slice(7)) : null;
+  if (fromHeader) return fromHeader;
+
+  const cookie = getCookie(req, 'auth_token');
+  return cookie && isSafeForCookie(req) ? verifyToken(cookie) : null;
+}
+
+export function setSessionCookie(response: NextResponse, token: string | null) {
+  response.cookies.set('auth_token', token ?? '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: token ? 8 * 60 * 60 : 0,
+  });
+}
+
+export function withAuth(handler: AuthenticatedHandler): AuthenticatedHandler {
+  return async (req, context) => {
+    const payload = getTokenPayload(req);
     if (!payload) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: Invalid or expired token' },
-        { status: 401 }
-      );
+      return NextResponse.json({ success: false, error: 'Tu sesión ha expirado' }, { status: 401 });
     }
 
     const ds = await getDataSource();
     const profile = await ds.getRepository(ProfileEntity).findOne({ where: { id: payload.id } });
     if (!profile || !profile.is_active || profile.deleted_at) {
       const response = NextResponse.json({ success: false, error: 'Cuenta inactiva o no disponible' }, { status: 401 });
-      response.cookies.set('auth_token', '', { path: '/', maxAge: 0 });
+      setSessionCookie(response, null);
       return response;
     }
 
-    // 4. Adjuntar user al request
-    const authReq = req as AuthenticatedRequest;
-    authReq.user = { id: profile.id, email: profile.email, name: profile.name, role: profile.role };
-
-    // 5. Llamar handler(req, res)
-    return handler(authReq, context);
+    // Rol y datos siempre actuales, no los que tenía el token al emitirse
+    req.user = { id: profile.id, email: profile.email, name: profile.name, role: profile.role };
+    return handler(req, context);
   };
 }
 
 export function withRole(...roles: UserRole[]) {
   return (handler: AuthenticatedHandler): AuthenticatedHandler => {
-    return async (req: AuthenticatedRequest, context?: any) => {
+    return async (req, context) => {
       if (!req.user) {
-        return NextResponse.json(
-          { success: false, error: 'Unauthorized: Authentication required' },
-          { status: 401 }
-        );
+        return NextResponse.json({ success: false, error: 'Tu sesión ha expirado' }, { status: 401 });
       }
 
       if (!roles.includes(req.user.role)) {
-        return NextResponse.json(
-          { success: false, error: 'Forbidden: Insufficient permissions' },
-          { status: 403 }
-        );
+        return NextResponse.json({ success: false, error: 'Acceso denegado' }, { status: 403 });
       }
 
       return handler(req, context);
