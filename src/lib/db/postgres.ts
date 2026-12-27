@@ -742,7 +742,6 @@ export class PostgresAdapter implements DatabaseAdapter {
   async getDebts(sellerId?: string): Promise<Sale[]> {
     const ds = await getDataSource();
     const repo = ds.getRepository(SaleEntity);
-    // Consulta similar a getDebts de Supabase (.in('status', ['PENDING', 'PARTIAL']))
     const debts = await repo.createQueryBuilder('sale')
       .leftJoinAndSelect('sale.client', 'client')
       .leftJoinAndSelect('sale.payments', 'payment')

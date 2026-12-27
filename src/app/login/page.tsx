@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import { ShieldCheck, UserCheck, Lock, Mail, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth.store';
-import { createClient } from '@/lib/supabase/client';
 import { setClientAuth } from '@/lib/auth/client';
 
 export default function LoginPage() {
@@ -33,61 +32,22 @@ export default function LoginPage() {
     setIsSubmitting(true);
     setError('');
 
-    const provider = (process.env.NEXT_PUBLIC_DATABASE_PROVIDER || 'postgres').toLowerCase();
-
     try {
-      if (provider !== 'supabase') {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ email, password }),
-        });
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-        const result = await res.json();
-        if (!res.ok || !result.success) {
-          throw new Error(result.error || 'Error al iniciar sesión');
-        }
-
-        const { token, user } = result.data;
-        setClientAuth(token, user);
-        setUser(user);
-        router.push('/dashboard');
-      } else {
-        const supabase = createClient();
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-        if (signInError) {
-          throw signInError;
-        }
-
-        if (data.user) {
-          // Obtener el perfil del usuario
-          const { data: profileData, error: profileError } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', data.user.id)
-            .single();
-
-          if (profileError) {
-            console.error('Error obteniendo perfil:', profileError);
-          }
-
-          const user = {
-            id: data.user.id,
-            name: profileData?.name || data.user.email?.split('@')[0] || 'Usuario',
-            role: profileData?.role || 'EMPLOYEE',
-            created_at: profileData?.created_at || data.user.created_at,
-          };
-
-          setUser(user);
-          router.push('/dashboard');
-        }
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        throw new Error(result.error || 'Error al iniciar sesión');
       }
+
+      const { token, user } = result.data;
+      setClientAuth(token, user);
+      setUser(user);
+      router.push('/dashboard');
     } catch (err: any) {
       setError(err.message || 'Error al iniciar sesión');
     } finally {

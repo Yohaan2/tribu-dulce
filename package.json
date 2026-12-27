@@ -13,8 +13,6 @@
     "migration:revert": "npx typeorm-ts-node-commonjs migration:revert -d ./ormconfig.ts"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.10.3",
-    "@supabase/supabase-js": "^2.106.2",
     "@tanstack/react-query": "^5.100.14",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
@@ -38,9 +36,6 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20",
-    "@types/passport": "^1.0.17",
-    "@types/passport-jwt": "^4.0.1",
-    "@types/passport-local": "^1.0.38",
     "@types/pg": "^8.20.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",

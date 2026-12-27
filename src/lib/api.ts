@@ -2,7 +2,6 @@ import { getClientToken, clearClientAuth } from './auth/client';
 
 export async function authFetch(url: string, options?: RequestInit): Promise<Response> {
   const token = getClientToken();
-  const provider = (process.env.NEXT_PUBLIC_DATABASE_PROVIDER || process.env.DATABASE_PROVIDER || 'postgres').toLowerCase();
 
   const headers = new Headers(options?.headers);
   if (token) {
@@ -17,8 +16,8 @@ export async function authFetch(url: string, options?: RequestInit): Promise<Res
     headers,
   });
 
-  // Si recibimos un 401 (No autorizado), limpiamos auth y redirigimos si es postgres provider
-  if (response.status === 401 && provider === 'postgres') {
+  // Sesión vencida: limpiar y volver al login
+  if (response.status === 401) {
     if (typeof window !== 'undefined') {
       clearClientAuth();
       const currentPath = window.location.pathname;

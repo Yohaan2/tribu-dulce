@@ -67,14 +67,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    const provider = process.env.DATABASE_PROVIDER?.toLowerCase() || 'postgres';
-    if (provider === 'supabase') {
-      return NextResponse.json(
-        { success: false, error: 'Auth native endpoint not supported when using Supabase provider.' },
-        { status: 400 }
-      );
-    }
-
     const body = await request.json();
     const { email, password } = body;
 
