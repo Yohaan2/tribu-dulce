@@ -70,23 +70,26 @@ export function useAssignSale() {
   return { assignSale: mutation.mutateAsync, isAssigning: mutation.isPending, assigningSaleId: mutation.variables?.saleId };
 }
 
+/** Registrar ventas sin descargar el historial. */
+export function useCreateSale() {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: createSale,
+    onSuccess: () => {
+      for (const queryKey of [['sales'], ['dashboard'], ['debts'], ['clients'], ['predictions', 'active']]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+  return { createSale: mutation.mutateAsync, isCreating: mutation.isPending };
+}
+
 export function useSales() {
   const queryClient = useQueryClient();
 
   const salesQuery = useQuery({
     queryKey: ['sales'],
     queryFn: fetchSales,
-  });
-
-  const createMutation = useMutation({
-    mutationFn: createSale,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['predictions', 'active'] });
-    },
   });
 
   const updateSaleMutation = useMutation({
@@ -119,8 +122,6 @@ export function useSales() {
     loadFailed: salesQuery.isLoadingError,
     isFetching: salesQuery.isFetching,
     refetch: salesQuery.refetch,
-    createSale: createMutation.mutateAsync,
-    isCreating: createMutation.isPending,
     updateSale: updateSaleMutation.mutateAsync,
     isUpdatingSale: updateSaleMutation.isPending,
     deleteSale: deleteMutation.mutateAsync,
