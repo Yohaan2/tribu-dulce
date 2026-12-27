@@ -7,13 +7,7 @@ import { AuthenticatedRequest, withAuth } from '@/lib/auth/withAuth';
 export const GET = withAuth(async (request: AuthenticatedRequest) => {
   try {
     const { searchParams } = new URL(request.url);
-    const name = searchParams.get('name');
     const search = searchParams.get('search')?.trim();
-
-    if (name) {
-      const client = await ClientsService.getByName(name);
-      return NextResponse.json({ success: true, data: client });
-    }
 
     const parsedPage = parseInt(searchParams.get('page') || '1', 10);
     const parsedLimit = parseInt(searchParams.get('limit') || '10', 10);

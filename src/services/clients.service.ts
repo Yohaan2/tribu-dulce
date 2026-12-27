@@ -37,10 +37,6 @@ export class ClientsService {
   return await db.getClientById(id);
   }
 
-  static async getByName(name: string): Promise<Client> {
-    return await db.getClientByName(name);
-  }
-
   static async create(input: CreateClientInput): Promise<Client> {
     return await db.createClient(input);
   }

@@ -13,7 +13,12 @@ export class AuditService {
     return { data, total, totalPages };
   }
 
-  static async record(input: CreateAuditLogInput): Promise<AuditLog> {
-    return await db.createAuditLog(input);
+  /** La auditoría se escribe después de guardar: si falla, se registra sin dar por fallida la operación. */
+  static async record(input: CreateAuditLogInput): Promise<void> {
+    try {
+      await db.createAuditLog(input);
+    } catch (error) {
+      console.error(`No se pudo auditar ${input.action}:`, error);
+    }
   }
 }

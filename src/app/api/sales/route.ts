@@ -2,19 +2,15 @@ import { NextResponse } from 'next/server';
 import { SalesService } from '@/services/sales.service';
 import { AuditService } from '@/services/audit.service';
 import { CreateSaleSchema } from '@/schemas/sale.schema';
+import { errorResponse } from '@/lib/errors';
 import { AuthenticatedRequest, withAuth } from '@/lib/auth/withAuth';
 
 export const GET = withAuth(async (request: AuthenticatedRequest) => {
   try {
     const sales = await SalesService.getAll(request.user?.role === 'EMPLOYEE' ? request.user.id : undefined);
     return NextResponse.json({ success: true, data: sales });
-  } catch (error: any) {
-    console.error('[src/app/api/sales/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener ventas' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener ventas');
   }
 });
 
@@ -25,14 +21,14 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
     const validation = CreateSaleSchema.safeParse(body);
     if (!validation.success) {
       return NextResponse.json(
-        { success: false, error: 'Datos de validación incorrectos', details: validation.error.flatten() },
+        { success: false, error: validation.error.issues[0].message },
         { status: 400 }
       );
     }
 
-    const newSale = await SalesService.create({ ...validation.data, created_by: request.user!.id });
+    const { sale: newSale, created } = await SalesService.create(validation.data, request.user!);
 
-    if (request.user) {
+    if (created && request.user) {
       await AuditService.record({
         user_id: request.user.id,
         action: 'SALE_CREATED',
@@ -42,13 +38,8 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
       });
     }
 
-    return NextResponse.json({ success: true, data: newSale }, { status: 201 });
-  } catch (error: any) {
-    console.error('[src/app/api/sales/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al registrar venta' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: true, data: newSale }, { status: created ? 201 : 200 });
+  } catch (error) {
+    return errorResponse(error, 'Error al registrar la venta');
   }
 });

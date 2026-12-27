@@ -1,21 +1,43 @@
 import { z } from 'zod';
 
-export const CreateSaleItemSchema = z.object({
-  product_id: z.string().uuid({ message: 'El ID de producto debe ser un UUID válido.' }),
-  quantity: z.number().int().positive({ message: 'La cantidad debe ser mayor a 0.' }),
-  unit_price: z.number().min(0, { message: 'El precio unitario debe ser positivo.' }),
+const status = z.enum(['PAID', 'PENDING', 'PARTIAL'], { message: 'Estado de venta no válido.' });
+const product_id = z.uuid({ message: 'El producto no es válido.' });
+const quantity = z.number().int().positive({ message: 'La cantidad debe ser mayor a 0.' }).max(10_000, { message: 'La cantidad es demasiado alta.' });
+const unit_price = z.number().min(0, { message: 'El precio no puede ser negativo.' }).max(100_000, { message: 'El precio es demasiado alto.' });
+
+/** Los totales no se reciben: los calcula el servidor con los productos y la tasa guardados. */
+export const CreateSaleSchema = z.object({
+  client_id: z.uuid({ message: 'Debe seleccionar un cliente válido.' }),
+  items: z.array(z.object({
+    product_id,
+    quantity,
+    unit_price: unit_price.optional(),
+  })).min(1, { message: 'Debe agregar al menos un producto a la venta.' }),
+  status,
+  created_at: z.coerce.date().optional(),
+  partial_payment_usd: z.number().min(0).optional().nullable(),
+  /** Identifica el intento: repetirlo con la misma clave no crea otra venta. */
+  idempotency_key: z.uuid().optional(),
 });
 
-export const CreateSaleSchema = z.object({
-  client_id: z.string().uuid({ message: 'Debe seleccionar un cliente válido.' }),
-  items: z.array(CreateSaleItemSchema).min(1, { message: 'Debe agregar al menos un producto a la venta.' }),
-  total_usd: z.number().min(0, { message: 'El total en dólares debe ser positivo.' }),
-  total_bs: z.number().min(0, { message: 'El total en bolívares debe ser positivo.' }),
-  status: z.enum(['PAID', 'PENDING', 'PARTIAL'], { message: 'Estado de venta no válido.' }),
-  created_at: z.coerce.date().optional(),
-  created_by: z.string().uuid().optional().nullable(),
-  partial_payment_usd: z.number().min(0, { message: 'El abono parcial debe ser positivo.' }).optional().nullable(),
-});
+export const UpdateSaleSchema = z.object({
+  status: status.optional(),
+  items: z.array(z.object({ product_id, quantity, unit_price })).min(1, { message: 'La venta debe tener al menos un producto.' }).optional(),
+}).refine((input) => input.status || input.items, { message: 'No hay cambios que guardar.' });
 
 export type CreateSaleInput = z.infer<typeof CreateSaleSchema>;
-export type CreateSaleItemInput = z.infer<typeof CreateSaleItemSchema>;
+export type UpdateSaleInput = z.infer<typeof UpdateSaleSchema>;
+
+/** Venta ya calculada por el servidor, lista para guardar. */
+export interface NewSale {
+  client_id: string;
+  items: Array<{ product_id: string; quantity: number; unit_price: number }>;
+  total_usd: number;
+  total_bs: number;
+  status: CreateSaleInput['status'];
+  paid_usd: number;
+  paid_bs: number;
+  created_by: string;
+  created_at: Date;
+  idempotency_key?: string;
+}

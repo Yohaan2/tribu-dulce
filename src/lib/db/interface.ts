@@ -1,15 +1,14 @@
-import { Client, Product, Sale, Payment, ExchangeRate, DashboardStats, SaleStatus, AuditLog, CreateAuditLogInput, Prediction, PredictionSummary, PredictionHistoryItem } from '@/types';
+import { Client, Product, Sale, Payment, ExchangeRate, DashboardStats, AuditLog, CreateAuditLogInput, Prediction, PredictionSummary, PredictionHistoryItem } from '@/types';
 import { CreateClientInput, UpdateClientInput } from '@/schemas/client.schema';
 import { CreateProductInput, UpdateProductInput } from '@/schemas/product.schema';
-import { CreateSaleInput } from '@/schemas/sale.schema';
-import { CreatePaymentInput } from '@/schemas/payment.schema';
+import { NewSale, UpdateSaleInput } from '@/schemas/sale.schema';
+import { CreateClientPaymentInput, CreatePaymentInput } from '@/schemas/payment.schema';
 import { CreatePredictionItemInput, UpdatePredictionItemInput } from '@/schemas/prediction.schema';
 
 export interface DatabaseAdapter {
   // --- CLIENTES ---
   getClients(page?: number, limit?: number, search?: string): Promise<{ data: Client[]; total: number }>;
   getClientById(id: string): Promise<Client>;
-  getClientByName(name: string): Promise<Client>;
   createClient(input: CreateClientInput): Promise<Client>;
   updateClient(id: string, input: UpdateClientInput): Promise<Client>;
   deleteClient(id: string): Promise<void>;
@@ -25,22 +24,14 @@ export interface DatabaseAdapter {
   getSales(sellerId?: string): Promise<Sale[]>;
   getSalesBetweenDates(startDate: Date, endDate?: Date, sellerId?: string): Promise<Sale[]>;
   getSaleById(id: string): Promise<Sale>;
-  createSale(input: CreateSaleInput): Promise<Sale>;
-  updateSaleStatus(id: string, status: SaleStatus): Promise<Sale>;
-  updateSale(
-    id: string,
-    input: {
-      status?: SaleStatus;
-      items?: Array<{ product_id: string; quantity: number; unit_price: number }>;
-    }
-  ): Promise<Sale>;
+  getSaleByIdempotencyKey(key: string): Promise<Sale | null>;
+  createSale(input: NewSale): Promise<{ sale: Sale; created: boolean }>;
+  updateSale(id: string, input: UpdateSaleInput): Promise<Sale>;
   deleteSale(id: string): Promise<void>;
   getDebts(sellerId?: string): Promise<Sale[]>;
-  getClientDebts(clientId: string): Promise<any[]>;
 
   // --- PAGOS ---
-  createPayment(input: CreatePaymentInput): Promise<Payment>;
-  getPaymentsBySaleId(saleId: string): Promise<Payment[]>;
+  registerPayment(input: CreatePaymentInput | CreateClientPaymentInput): Promise<{ payments: Payment[]; created: boolean }>;
 
   // --- TASA DE CAMBIO ---
   getLatestExchangeRate(): Promise<ExchangeRate | null>;

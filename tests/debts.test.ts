@@ -15,14 +15,11 @@ test('una deuda vieja conserva su precio cuando sube el producto', async () => {
   const client = await createClient();
   const product = await createProduct('Torta', 10);
   await setRate(100);
-  const sale = await SalesService.create({
+  const { sale } = await SalesService.create({
     client_id: client.id,
-    items: [{ product_id: product.id, quantity: 1, unit_price: 10 }],
-    total_usd: 10,
-    total_bs: 1000,
+    items: [{ product_id: product.id, quantity: 1 }],
     status: 'PENDING',
-    created_by: seller.id,
-  });
+  }, seller);
 
   await ProductsService.update(product.id, { price_usd: 12 });
 
@@ -33,7 +30,7 @@ test('una deuda vieja conserva su precio cuando sube el producto', async () => {
   assert.equal((await ClientsService.getClients()).data[0].debt_pending, 10);
   assert.equal((await SalesService.getById(sale.id)).total_usd, 10);
 
-  await PaymentsService.createClientPayment({ client_id: client.id, amount_usd: 10, amount_bs: 1000 });
+  await PaymentsService.register({ client_id: client.id, amount_usd: 10, amount_bs: 1000 });
   assert.equal((await SalesService.getById(sale.id)).status, 'PAID');
   assert.equal((await PaymentsService.getDebts()).length, 0);
 });
