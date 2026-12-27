@@ -23,7 +23,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const previousIdentity = React.useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (previousIdentity.current !== identity) queryClient.clear();
+    if (!identity) return;
+    // Solo al cambiar de un usuario a otro: vaciarla en el arranque deja colgadas las consultas en curso
+    if (previousIdentity.current && previousIdentity.current !== identity) queryClient.clear();
     previousIdentity.current = identity;
   }, [identity, queryClient]);
 
