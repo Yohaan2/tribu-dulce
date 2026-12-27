@@ -371,6 +371,7 @@ export default function PredictionsPage() {
                     </label>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min="1"
                       step="1"
                       placeholder="Ej: 500"
@@ -391,6 +392,7 @@ export default function PredictionsPage() {
                       </span>
                       <input
                         type="number"
+                        inputMode="decimal"
                         min="0"
                         step="0.01"
                         placeholder="0.00"
@@ -413,6 +415,7 @@ export default function PredictionsPage() {
                       </span>
                       <input
                         type="number"
+                        inputMode="decimal"
                         min="0"
                         step="0.01"
                         placeholder="0.00"
@@ -683,6 +686,7 @@ export default function PredictionsPage() {
                             {editingItemId === item.id ? (
                               <input
                                 type="number"
+                                inputMode="numeric"
                                 min="1"
                                 step="1"
                                 value={editingQuantity}
@@ -700,6 +704,7 @@ export default function PredictionsPage() {
                             {editingItemId === item.id ? (
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="0.01"
                                 value={editingTotalCost}

@@ -732,6 +732,7 @@ export default function SalesHistoryPage() {
                             <span className="text-[10px] font-bold text-slate-400">$</span>
                             <input
                               type="number"
+                              inputMode="decimal"
                               step="0.01"
                               min="0"
                               value={item.unit_price}

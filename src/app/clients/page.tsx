@@ -329,7 +329,7 @@ export default function ClientsPage() {
                         <Phone size={14} />
                       </div>
                       <input
-                        type="text"
+                        type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="Ej. 1234567"

@@ -288,6 +288,7 @@ export default function ProductsPage() {
                     </div>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="0.01"
                       required
                       value={price}

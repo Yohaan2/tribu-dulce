@@ -73,6 +73,7 @@ export default function SettingsPage() {
                 </label>
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   required
                   disabled={!isAdmin || isUpdating}
