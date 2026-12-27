@@ -11,10 +11,12 @@ export async function authFetch(url: string, options?: RequestInit): Promise<Res
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...options, headers });
+  } catch {
+    throw new Error('No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
+  }
 
   // Sesión vencida: limpiar y volver al login
   if (response.status === 401) {

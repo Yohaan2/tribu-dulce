@@ -121,8 +121,6 @@ export function useSales() {
     refetch: salesQuery.refetch,
     createSale: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
-    updateSaleStatus: updateSaleMutation.mutateAsync,
-    isUpdatingStatus: updateSaleMutation.isPending,
     updateSale: updateSaleMutation.mutateAsync,
     isUpdatingSale: updateSaleMutation.isPending,
     deleteSale: deleteMutation.mutateAsync,

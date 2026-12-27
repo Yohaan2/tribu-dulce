@@ -19,6 +19,8 @@ interface SelectInputProps {
   className?: string;
   /** Si se pasa, aparece un buscador en el dropdown que llama a esta función con debounce de 500ms */
   onSearch?: (query: string) => void;
+  /** Texto cuando no hay opciones */
+  emptyMessage?: string;
   /** Muestra un spinner mientras se cargan resultados de búsqueda */
   isSearching?: boolean;
 }
@@ -34,6 +36,7 @@ export default function SelectInput({
   className = '',
   onSearch,
   isSearching = false,
+  emptyMessage = 'No hay opciones disponibles.',
 }: SelectInputProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,26 +46,27 @@ export default function SelectInput({
 
   const selectedOption = options.find((opt) => opt.value === value);
 
-  // Cerrar al hacer clic fuera
+  const close = useCallback(() => {
+    setIsOpen(false);
+    setSearchQuery('');
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    onSearch?.('');
+  }, [onSearch]);
+
+  // Cerrar al tocar fuera
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (selectRef.current && !selectRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
+      if (!selectRef.current?.contains(event.target as Node)) close();
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [isOpen, close]);
 
   // Enfocar el buscador al abrir
   useEffect(() => {
-    if (isOpen && onSearch) {
-      setTimeout(() => searchInputRef.current?.focus(), 50);
-    }
-    if (!isOpen) {
-      setSearchQuery('');
-    }
-  }, [isOpen, onSearch]);
+    if (isOpen) searchInputRef.current?.focus();
+  }, [isOpen]);
 
   // Debounce de 500ms para la búsqueda
   const handleSearchChange = useCallback(
@@ -87,7 +91,7 @@ export default function SelectInput({
 
   const handleSelect = (optionValue: string) => {
     onChange(optionValue);
-    setIsOpen(false);
+    close();
   };
 
   return (
@@ -101,7 +105,7 @@ export default function SelectInput({
       <div ref={selectRef} className="relative">
         <button
           type="button"
-          onClick={() => !disabled && setIsOpen(!isOpen)}
+          onClick={() => (isOpen ? close() : setIsOpen(true))}
           disabled={disabled}
           className={`
             flex w-full items-center justify-between rounded-lg border
@@ -148,7 +152,7 @@ export default function SelectInput({
             <div className="max-h-52 overflow-y-auto py-1">
               {options.length === 0 ? (
                 <p className="px-3 py-4 text-center text-xs text-stone-400">
-                  {searchQuery ? 'Sin resultados para tu búsqueda.' : 'No hay opciones disponibles.'}
+                  {isSearching ? 'Buscando...' : searchQuery ? 'Sin resultados para tu búsqueda.' : emptyMessage}
                 </p>
               ) : (
                 options.map((option) => (

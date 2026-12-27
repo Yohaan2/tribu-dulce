@@ -54,20 +54,6 @@ async function deleteClient(id: string): Promise<void> {
   if (!json.success) throw new Error(json.error);
 }
 
-async function getClientByID(id: string): Promise<Client> {
-  const res = await authFetch(`/api/clients/${id}`);
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error);
-  return json.data;
-}
-
-async function getClientByName(name: string): Promise<Client> {
-  const res = await authFetch(`/api/clients?name=${encodeURIComponent(name)}`);
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error);
-  return json.data;
-}
-
 export function useClients(page: number = 1, limit: number = 10, search: string = '') {
   const queryClient = useQueryClient();
 
@@ -102,14 +88,6 @@ export function useClients(page: number = 1, limit: number = 10, search: string 
     },
   });
 
-  const getClientByIdMutation = useMutation({
-    mutationFn: getClientByID,
-  });
-
-  const getClientByNameMutation = useMutation({
-    mutationFn: getClientByName,
-  });
-
   return {
     clients: clientsQuery.data?.data || [],
     total: clientsQuery.data?.total || 0,
@@ -125,9 +103,5 @@ export function useClients(page: number = 1, limit: number = 10, search: string 
     isUpdating: updateMutation.isPending,
     deleteClient: deleteMutation.mutateAsync,
     isDeleting: deleteMutation.isPending,
-    getClientById: getClientByIdMutation.mutateAsync,
-    isGettingClientById: getClientByIdMutation.isPending,
-    getClientByName: getClientByNameMutation.mutateAsync,
-    isGettingClientByName: getClientByNameMutation.isPending,
   };
 }

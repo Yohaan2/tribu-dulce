@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { usdToBs } from '@/lib/utils';
-import { Product, SaleStatus } from '@/types';
+import { Client, Product, SaleStatus } from '@/types';
 
 export interface CartItem {
   product_id: string;
@@ -9,9 +9,11 @@ export interface CartItem {
   quantity: number;
 }
 
+export type CartClient = Pick<Client, 'id' | 'name' | 'phone'>;
+
 interface SalesStoreState {
   items: CartItem[];
-  client_id: string | null;
+  client: CartClient | null;
   status: SaleStatus;
   exchangeRate: number | null;
   
@@ -20,7 +22,7 @@ interface SalesStoreState {
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  setClientId: (clientId: string | null) => void;
+  setClient: (client: CartClient | null) => void;
   setStatus: (status: SaleStatus) => void;
   setExchangeRate: (rate: number | null) => void;
   
@@ -30,7 +32,7 @@ interface SalesStoreState {
 
 export const useSalesStore = create<SalesStoreState>((set, get) => ({
   items: [],
-  client_id: null,
+  client: null,
   status: 'PENDING',
   exchangeRate: null, // Sin tasa no se puede vender
   
@@ -82,9 +84,9 @@ export const useSalesStore = create<SalesStoreState>((set, get) => ({
     }));
   },
   
-  clearCart: () => set({ items: [], client_id: null, status: 'PENDING' }),
+  clearCart: () => set({ items: [], client: null, status: 'PENDING' }),
   
-  setClientId: (client_id) => set({ client_id }),
+  setClient: (client) => set({ client }),
   
   setStatus: (status) => set({ status }),
   

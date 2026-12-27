@@ -247,6 +247,10 @@ export default function SalesHistoryPage() {
     return usdToBs(editingTotalUsd, rate);
   }, [editingTotalUsd, rate]);
 
+  // Pasar a Pendiente borra los abonos: hay que decirlo antes de confirmar
+  const paymentsToDelete = newStatus === 'PENDING' ? editingSale?.payments ?? [] : [];
+  const amountToDelete = paymentsToDelete.reduce((sum, payment) => sum + payment.amount_usd, 0);
+
   const handleOpenConfirm = () => {
     setIsClosingConfirm(false);
     setShowSaveConfirm(true);
@@ -296,16 +300,14 @@ export default function SalesHistoryPage() {
 
   const handleSaveSale = async () => {
     if (!editingSale) return;
+    const toItems = (items: Array<{ product_id: string; quantity: number; unit_price: number }>) =>
+      items.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price: Number(unit_price) }));
+    const items = toItems(editingItems);
+    // Si solo cambia el estado no se envían los productos, para no recalcular los bolívares con la tasa de hoy
+    const itemsChanged = JSON.stringify(items) !== JSON.stringify(toItems(editingSale.items ?? []));
+
     try {
-      await updateSale({
-        id: editingSale.id,
-        status: newStatus,
-        items: editingItems.map((item) => ({
-          product_id: item.product_id,
-          quantity: item.quantity,
-          unit_price: item.unit_price,
-        })),
-      });
+      await updateSale({ id: editingSale.id, status: newStatus, items: itemsChanged ? items : undefined });
       setEditingSale(null);
     } catch (error) {
       alert(`Error al actualizar la venta: ${error instanceof Error ? error.message : 'Error desconocido'}`);
@@ -833,6 +835,11 @@ export default function SalesHistoryPage() {
                 <p className="text-xs font-semibold text-slate-500 leading-relaxed">
                   ¿Estás seguro de que deseas guardar las modificaciones realizadas en esta venta?
                 </p>
+                {paymentsToDelete.length > 0 && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+                    Se {paymentsToDelete.length === 1 ? 'borrará 1 pago' : `borrarán ${paymentsToDelete.length} pagos`} por {formatCurrencyUsd(amountToDelete)}. No se puede deshacer.
+                  </p>
+                )}
               </div>
 
               <div className="flex gap-2.5">

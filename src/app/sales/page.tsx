@@ -1,21 +1,25 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { useClients } from '@/hooks/useClients';
 import { useProducts } from '@/hooks/useProducts';
 import { useSales } from '@/hooks/useSales';
 import { useExchangeRate } from '@/hooks/useExchangeRate';
 import { useSalesStore } from '@/stores/sales.store';
+import { useAuthStore } from '@/stores/auth.store';
+import { Attempt, nextAttempt } from '@/lib/attempt';
 import { formatCurrencyUsd, formatCurrencyBs, usdToBs } from '@/lib/utils';
 import { LoadError } from '@/components/ui/load-error';
 import { ShoppingCart, User, Plus, Minus, Trash, Check, Loader2, Save, CalendarDays } from 'lucide-react';
-import { Client, SaleStatus } from '@/types';
+import { SaleStatus } from '@/types';
 import SelectInput, { SelectOption } from '@/components/ui/select-input';
 import DateInput from '@/components/ui/date-input';
 
 export default function SalesPage() {
-  const { clients, getClientByName } = useClients(1, 10);
+  const isSeller = useAuthStore((state) => state.user?.role === 'EMPLOYEE');
+  const [clientSearch, setClientSearch] = useState('');
+  const { clients, isFetching: clientsFetching, loadFailed: clientsFailed } = useClients(1, 20, clientSearch);
   const { products, isLoading: productsLoading, loadFailed: productsFailed, isFetching: productsFetching, refetch: refetchProducts } = useProducts();
   const { createSale, isCreating } = useSales();
   const { exchangeRate, isLoading: rateLoading, isFetching: rateFetching, refetch: refetchRate } = useExchangeRate();
@@ -24,13 +28,13 @@ export default function SalesPage() {
   // Zustand Store
   const {
     items,
-    client_id,
+    client,
     status,
     addItem,
     removeItem,
     updateQuantity,
     clearCart,
-    setClientId,
+    setClient,
     setStatus,
     setExchangeRate,
     calculateTotal,
@@ -46,32 +50,25 @@ export default function SalesPage() {
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const [partialPayment, setPartialPayment] = useState<string>('');
-  const [saleDate, setSaleDate] = useState<Date>(new Date());
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchedClient, setSearchedClient] = useState<Client | null>(null);
-  const [clientNotFound, setClientNotFound] = useState(false);
+  // null = ahora: la fecha se toma al guardar, no al abrir la pantalla
+  const [saleDate, setSaleDate] = useState<Date | null>(null);
+  const attempt = useRef<Attempt | null>(null);
 
-  const clientOptions: SelectOption[] = useMemo(() => {
-    if (clientNotFound) return [];
+  const clientResults = client && !clientSearch && !clients.some(({ id }) => id === client.id) ? [client, ...clients] : clients;
+  const clientOptions: SelectOption[] = clientResults.map(({ id, name, phone }) => ({
+    value: id,
+    label: phone ? `${name} (${phone})` : name,
+  }));
 
-    const options = [
-      { value: '', label: 'Seleccionar Cliente' },
-      ...clients.map((c) => ({
-        value: c.id,
-        label: c.name + (c.phone ? ` (${c.phone})` : ''),
-      })),
-    ];
-    if (searchedClient && !options.some((o) => o.value === searchedClient.id)) {
-      options.push({
-        value: searchedClient.id,
-        label: searchedClient.name + (searchedClient.phone ? ` (${searchedClient.phone})` : ''),
-      });
-    }
-    return options;
-  }, [clients, searchedClient, clientNotFound]);
+  const handleDateChange = (day: Date) => {
+    const date = new Date();
+    if (day.toDateString() === date.toDateString()) return setSaleDate(null);
+    date.setFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+    setSaleDate(date);
+  };
 
   const handleCheckout = async () => {
-    if (!client_id) {
+    if (!client) {
       alert('Por favor, selecciona un cliente para completar la venta.');
       return;
     }
@@ -98,52 +95,33 @@ export default function SalesPage() {
     }
 
     try {
-      const payload = {
-        client_id,
+      const sale = {
+        client_id: client.id,
         items: items.map((item) => ({
           product_id: item.product_id,
           quantity: item.quantity,
           unit_price: item.price_usd,
         })),
-        total_usd: totalUsd,
-        total_bs: totalBs,
         status,
-        created_at: saleDate,
+        created_at: saleDate ?? undefined,
         partial_payment_usd: status === 'PARTIAL' ? parseFloat(partialPayment) : null,
       };
+      attempt.current = nextAttempt(attempt.current, sale);
 
-      await createSale(payload);
+      const saved = await createSale({ ...sale, idempotency_key: attempt.current.key });
+      attempt.current = null;
 
       // Limpiar el carrito y mostrar éxito
       clearCart();
       setPartialPayment('');
-      setSuccessMessage('¡Venta registrada con éxito!');
+      setSaleDate(null);
+      setSuccessMessage(`Venta registrada: ${formatCurrencyUsd(saved.total_usd)} a ${client.name}`);
       setTimeout(() => setSuccessMessage(''), 4000);
-    } catch (err: any) {
-      alert(`Error al registrar la venta: ${err.message}`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Error desconocido';
+      alert(`${reason}\n\nLa venta sigue en pantalla. Puedes guardar de nuevo: no se registrará dos veces.`);
     }
   };
-
-  const handleSearch = async (query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setSearchedClient(null);
-      setClientNotFound(false);
-      return;
-    }
-    setIsSearching(true);
-    try {
-      const client = await getClientByName(trimmed);
-      setSearchedClient(client);
-      setClientId(client.id);
-      setClientNotFound(false);
-    } catch {
-      setSearchedClient(null);
-      setClientNotFound(true);
-    } finally {
-      setIsSearching(false);
-    }
-  }
 
   return (
     <>
@@ -162,26 +140,27 @@ export default function SalesPage() {
 
               <SelectInput
                 options={clientOptions}
-                value={client_id || ''}
-                onChange={(value) => setClientId(value || null)}
-                onSearch={handleSearch}
-                isSearching={isSearching}
+                value={client?.id || ''}
+                onChange={(id) => setClient(clientResults.find((result) => result.id === id) ?? null)}
+                onSearch={setClientSearch}
+                isSearching={clientsFetching}
+                emptyMessage={clientsFailed ? 'No pudimos cargar los clientes. Revisa tu conexión.' : 'Aún no hay clientes.'}
                 placeholder="Seleccionar Cliente"
                 className="space-y-0!"
               />
             </div>
 
-            <div className="space-y-2">
+            {!isSeller && <div className="space-y-2">
               <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
                 <CalendarDays size={16} className="text-pink-500" />
                 <span>Fecha</span>
               </h3>
               <DateInput
-                value={saleDate}
-                onChange={(date) => setSaleDate(date)}
-                placeholder="Seleccionar fecha"
+                value={saleDate ?? undefined}
+                onChange={handleDateChange}
+                placeholder="Hoy"
               />
-            </div>
+            </div>}
 
             {/* 2. Catálogo de Productos */}
             <div className="space-y-4">
@@ -400,7 +379,7 @@ export default function SalesPage() {
 
           <button
             onClick={handleCheckout}
-            disabled={isCreating || items.length === 0 || !client_id || rate === null}
+            disabled={isCreating || items.length === 0 || !client || rate === null}
             className="w-full rounded-xl bg-[#541919] py-3.5 text-sm font-bold text-white shadow-md shadow-[#541919]/10 hover:bg-[#421313] active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 mt-2 md:mt-4"
           >
             {isCreating ? (

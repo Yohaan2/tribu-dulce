@@ -551,6 +551,7 @@ export class PostgresAdapter implements DatabaseAdapter {
         items: {
           product: true,
         },
+        payments: true,
         creator_profile: true,
       },
       where: sellerId ? { created_by: sellerId } : undefined,
