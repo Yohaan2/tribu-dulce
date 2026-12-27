@@ -5,6 +5,8 @@ import { generateToken } from '@/lib/auth/jwt';
 import { ClientEntity, ExchangeRateEntity, getDataSource, ProductEntity, ProfileEntity } from '@/lib/db/postgres';
 import type { UserRole } from '@/types';
 
+process.env.JWT_SECRET = 'secreto-solo-para-tests';
+
 const ADMIN_URL = process.env.TEST_DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:55432/postgres';
 
 /** Crea una base vacía y exclusiva para el archivo de test, con todas las migraciones aplicadas. */

@@ -7,10 +7,10 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --require ./tests/register.cjs --test tests/*.test.ts",
-    "migration:generate": "npx typeorm-ts-node-commonjs migration:generate -d ./ormconfig.ts",
-    "migration:run": "npx typeorm-ts-node-commonjs migration:run -d ./ormconfig.ts",
-    "migration:revert": "npx typeorm-ts-node-commonjs migration:revert -d ./ormconfig.ts"
+    "test": "node --require ./scripts/ts-register.cjs --test tests/*.test.ts",
+    "migration:generate": "node --require ./scripts/ts-register.cjs ./node_modules/typeorm/cli.js migration:generate -d ./ormconfig.ts",
+    "migration:run": "node --require ./scripts/ts-register.cjs ./node_modules/typeorm/cli.js migration:run -d ./ormconfig.ts",
+    "migration:revert": "node --require ./scripts/ts-register.cjs ./node_modules/typeorm/cli.js migration:revert -d ./ormconfig.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.14",
