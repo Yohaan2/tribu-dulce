@@ -6,6 +6,7 @@
   --foreground: #2E2E2E;
   
   --primary: #65241c;
+  --primary-hover: #7a2f2b;
   --secondary: #C96F72;
   --success: #4F8A5B;
   --warning: #D97706;
@@ -18,6 +19,7 @@
   --color-foreground: var(--foreground);
   
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-success: var(--success);
   --color-warning: var(--warning);

@@ -14,6 +14,8 @@ interface SelectInputProps {
   onChange: (value: string) => void;
   placeholder?: string;
   label?: string;
+  /** Nombre del campo para lectores de pantalla cuando no hay label visible */
+  ariaLabel?: string;
   disabled?: boolean;
   error?: string;
   className?: string;
@@ -31,6 +33,7 @@ export default function SelectInput({
   onChange,
   placeholder = 'Seleccionar...',
   label,
+  ariaLabel,
   disabled = false,
   error,
   className = '',
@@ -105,11 +108,13 @@ export default function SelectInput({
       <div ref={selectRef} className="relative">
         <button
           type="button"
+          aria-label={ariaLabel && `${ariaLabel}: ${selectedOption?.label || placeholder}`}
+          aria-expanded={isOpen}
           onClick={() => (isOpen ? close() : setIsOpen(true))}
           disabled={disabled}
           className={`
             flex w-full items-center justify-between rounded-lg border
-            bg-white py-2 px-3 text-sm text-stone-800
+            min-h-11 bg-white py-2 px-3 text-sm text-stone-800
             outline-none transition-all
             ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
@@ -139,7 +144,8 @@ export default function SelectInput({
                     value={searchQuery}
                     onChange={handleSearchChange}
                     placeholder="Buscar cliente..."
-                    className="w-full rounded-lg border border-stone-200 bg-stone-50 py-1.5 pl-8 pr-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60 transition-all"
+                    aria-label="Buscar cliente"
+                    className="w-full rounded-lg border border-stone-200 bg-stone-50 min-h-11 pl-8 pr-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60 transition-all"
                     onClick={(e) => e.stopPropagation()}
                   />
                   {isSearching && (
@@ -161,7 +167,7 @@ export default function SelectInput({
                     type="button"
                     onClick={() => handleSelect(option.value)}
                     className={`
-                      flex w-full items-center justify-between px-3 py-2 text-sm transition-colors
+                      flex min-h-11 w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors
                       ${value === option.value ? 'bg-[#541919]/5 text-[#541919] font-bold' : 'text-stone-700 hover:bg-stone-50'}
                     `}
                   >

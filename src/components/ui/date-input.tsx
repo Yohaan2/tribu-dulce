@@ -7,6 +7,8 @@ interface DateInputProps {
   value?: Date | string;
   onChange?: (date: Date) => void;
   label?: string;
+  /** Nombre del campo para lectores de pantalla cuando no hay label visible */
+  ariaLabel?: string;
   placeholder?: string;
   disabled?: boolean;
   error?: string;
@@ -19,6 +21,7 @@ export default function DateInput({
   value,
   onChange,
   label,
+  ariaLabel,
   placeholder = 'Seleccionar fecha',
   disabled = false,
   error,
@@ -33,13 +36,9 @@ export default function DateInput({
     return isNaN(parsed.getTime()) ? null : parsed;
   }, [value]);
 
-  const [viewDate, setViewDate] = useState<Date>(() => selectedDate || new Date());
-
-  useEffect(() => {
-    if (selectedDate) {
-      setViewDate(selectedDate);
-    }
-  }, [selectedDate]);
+  // Mes a la vista. null = el de la fecha elegida, hasta que se navegue a otro
+  const [navigatedDate, setViewDate] = useState<Date | null>(null);
+  const viewDate = navigatedDate ?? selectedDate ?? new Date();
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -123,6 +122,7 @@ export default function DateInput({
   const handleSelectDay = (cell: { day: number; month: number; year: number }) => {
     const newDate = new Date(cell.year, cell.month, cell.day);
     onChange?.(newDate);
+    setViewDate(null);
     setIsOpen(false);
   };
 
@@ -146,11 +146,13 @@ export default function DateInput({
       <div ref={containerRef} className="relative">
         <button
           type="button"
+          aria-label={ariaLabel && `${ariaLabel}: ${formattedInputValue || placeholder}`}
+          aria-expanded={isOpen}
           onClick={() => !disabled && setIsOpen(!isOpen)}
           disabled={disabled}
           className={`
             flex w-full items-center justify-between rounded-lg border
-            bg-white py-2 px-3 text-sm text-stone-800
+            min-h-11 bg-white py-2 px-3 text-sm text-stone-800
             outline-none transition-all
             ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
@@ -164,13 +166,14 @@ export default function DateInput({
         </button>
 
         {isOpen && !disabled && (
-          <div className="absolute z-50 mt-2 w-[320px] rounded-3xl border border-pink-100/80 bg-white p-5 shadow-2xl shadow-stone-300/40 select-none">
+          <div className="absolute z-50 mt-2 w-[320px] max-w-[calc(100vw-2.5rem)] rounded-3xl border border-pink-100/80 bg-white p-5 shadow-2xl shadow-stone-300/40 select-none">
             {/* Cabecera del calendario */}
             <div className="flex items-center justify-between mb-6 px-1">
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                className="p-1 rounded-full text-stone-700 hover:bg-stone-100 transition-colors"
+                aria-label="Mes anterior"
+                className="p-2 rounded-full text-stone-700 hover:bg-stone-100 transition-colors"
               >
                 <ChevronLeft size={20} />
               </button>
@@ -180,7 +183,8 @@ export default function DateInput({
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="p-1 rounded-full text-stone-700 hover:bg-stone-100 transition-colors"
+                aria-label="Mes siguiente"
+                className="p-2 rounded-full text-stone-700 hover:bg-stone-100 transition-colors"
               >
                 <ChevronRight size={20} />
               </button>
