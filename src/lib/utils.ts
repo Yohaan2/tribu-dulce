@@ -15,7 +15,13 @@ export function formatCurrencyUsd(amount: number | string): string {
   }).format(value);
 }
 
-export function formatCurrencyBs(amount: number | string): string {
+/** Pasa dólares a bolívares. Sin tasa devuelve null: nunca se inventa una. */
+export function usdToBs(usd: number, rate: number | null): number | null {
+  return rate === null ? null : usd * rate;
+}
+
+export function formatCurrencyBs(amount: number | string | null): string {
+  if (amount === null) return 'Bs. —';
   const value = typeof amount === 'string' ? parseFloat(amount) : amount;
   if (isNaN(value)) return 'Bs. 0,00';
   return new Intl.NumberFormat('es-VE', {

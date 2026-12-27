@@ -5,7 +5,8 @@ import { MainLayout } from '@/components/layout/MainLayout';
 import { useDebts } from '@/hooks/useDebts';
 import { useAuthStore } from '@/stores/auth.store';
 import { useExchangeRate } from '@/hooks/useExchangeRate';
-import { formatCurrencyUsd, formatCurrencyBs } from '@/lib/utils';
+import { formatCurrencyUsd, formatCurrencyBs, usdToBs } from '@/lib/utils';
+import { LoadError } from '@/components/ui/load-error';
 import { Sale } from '@/types';
 import {
   CircleDollarSign,
@@ -22,7 +23,7 @@ import {
 
 export default function DebtsPage() {
   const isSeller = useAuthStore((state) => state.user?.role === 'EMPLOYEE');
-  const { debts, isLoading, payDebt, isPaying } = useDebts();
+  const { debts, isLoading, loadFailed, isFetching, refetch, payDebt, isPaying } = useDebts();
   const { exchangeRate } = useExchangeRate();
 
   // Estados de filtros y búsqueda
@@ -38,7 +39,7 @@ export default function DebtsPage() {
   // Estado para modal de detalles
   const [selectedDetailSale, setSelectedDetailSale] = useState<any | null>(null);
 
-  const rate = exchangeRate ? Number(exchangeRate.rate) : 40.0;
+  const rate = exchangeRate ? Number(exchangeRate.rate) : null;
 
   // Calcular abonos acumulados
   const getAccumulatedPaid = (sale: any) => {
@@ -48,7 +49,7 @@ export default function DebtsPage() {
   // Convertir automáticamente de USD a Bs al tipear en USD
   const handleUsdChange = (val: string) => {
     setAmountUsd(val);
-    if (val && !isNaN(Number(val))) {
+    if (rate !== null && val && !isNaN(Number(val))) {
       setAmountBs((Number(val) * rate).toFixed(2));
     } else {
       setAmountBs('');
@@ -335,6 +336,8 @@ export default function DebtsPage() {
           <div className="flex h-60 items-center justify-center text-sm text-slate-400">
             Cargando deudas...
           </div>
+        ) : loadFailed ? (
+          <LoadError what="las deudas" onRetry={refetch} isRetrying={isFetching} />
         ) : filteredDebts.length === 0 ? (
           <div className="flex h-60 flex-col items-center justify-center text-slate-400 text-center rounded-3xl border border-slate-100 bg-white p-6">
             <CircleDollarSign size={44} className="mb-2 text-slate-300 stroke-[1.2]" />
@@ -348,7 +351,7 @@ export default function DebtsPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredDebts.map((clientDebt) => {
               const outstandingUsd = clientDebt.total_usd;
-              const outstandingBs = outstandingUsd * rate;
+              const outstandingBs = usdToBs(outstandingUsd, rate);
               const productCount = clientDebt.productCount;
               const isOverdue = checkIfOverdue();
 
@@ -419,7 +422,7 @@ export default function DebtsPage() {
                       onClick={() => {
                         setSelectedSale(clientDebt);
                         setAmountUsd(outstandingUsd.toFixed(2));
-                        setAmountBs(outstandingBs.toFixed(2));
+                        setAmountBs(outstandingBs?.toFixed(2) ?? '');
                       }}
                       className="w-full rounded-2xl bg-[#5C2320] hover:bg-[#7A2F2B] active:scale-[0.98] py-3 text-sm font-bold text-white shadow-md shadow-[#5C2320]/15 transition-all cursor-pointer text-center"
                     >
@@ -435,7 +438,7 @@ export default function DebtsPage() {
           <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
             {filteredDebts.map((clientDebt, idx) => {
               const outstandingUsd = clientDebt.total_usd;
-              const outstandingBs = outstandingUsd * rate;
+              const outstandingBs = usdToBs(outstandingUsd, rate);
               const isOverdue = checkIfOverdue();
               const isLast = idx === filteredDebts.length - 1;
 
@@ -638,12 +641,14 @@ export default function DebtsPage() {
                       return sum + (sale.payments || []).reduce((acc: number, p: any) => acc + Number(p.amount_usd), 0);
                     }, 0);
                     const totalPendienteUsd = totalFacturado - totalAbonado;
-                    const totalPendienteBs = totalPendienteUsd * rate;
+                    const totalPendienteBs = usdToBs(totalPendienteUsd, rate);
+                    // Sin tasa, el mensaje solo lleva el monto en dólares
+                    const montoBs = totalPendienteBs === null ? '' : ` Bs ${totalPendienteBs.toFixed(2)}`;
                     const clientName = selectedDetailSale.client?.name || 'Cliente';
 
-                    const msgRegular = `Hola ${clientName}, te escribo de parte de Tribu Dulce, espero estes bien. Estas adeudando un total de ${totalPendienteUsd.toFixed(2)}$\n\nNuestros datos de pago son los siguientes 30.522.362 04144159207 0134 Bs ${totalPendienteBs.toFixed(2)}\n\nQuedo a la espera del capture \u{1F917}`;
+                    const msgRegular = `Hola ${clientName}, te escribo de parte de Tribu Dulce, espero estes bien. Estas adeudando un total de ${totalPendienteUsd.toFixed(2)}$\n\nNuestros datos de pago son los siguientes 30.522.362 04144159207 0134${montoBs}\n\nQuedo a la espera del capture \u{1F917}`;
 
-                    const msgVencido = `Hola ${clientName} , te escribo de parte de Tribu Dulce, espero estes bien. Porfavor, es necesario que te pongas al dia con tu cuenta, estas adeudando un total de ${totalPendienteUsd.toFixed(2)}$\n\nNuestros datos de pago son los siguientes 30.522.362 04144159207 0134 Bs ${totalPendienteBs.toFixed(2)}\n\nQuedo a la espera del capture o acuerdo de entrega de efectivo\u{1F917}`;
+                    const msgVencido = `Hola ${clientName} , te escribo de parte de Tribu Dulce, espero estes bien. Porfavor, es necesario que te pongas al dia con tu cuenta, estas adeudando un total de ${totalPendienteUsd.toFixed(2)}$\n\nNuestros datos de pago son los siguientes 30.522.362 04144159207 0134${montoBs}\n\nQuedo a la espera del capture o acuerdo de entrega de efectivo\u{1F917}`;
 
                     return (
                       <div className="space-y-2 pt-1">
@@ -662,7 +667,7 @@ export default function DebtsPage() {
                               Mensaje de Cobro Regular
                             </span>
                             <span className="block text-[10px] text-slate-400 font-semibold line-clamp-1">
-                              Recordatorio estándar (${totalPendienteUsd.toFixed(2)} / Bs {totalPendienteBs.toFixed(2)})
+                              Recordatorio estándar (${totalPendienteUsd.toFixed(2)} / {formatCurrencyBs(totalPendienteBs)})
                             </span>
                           </div>
                           <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -781,7 +786,7 @@ export default function DebtsPage() {
 
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Equivalente en Bolívares (Tasa: {rate} Bs)
+                    Equivalente en Bolívares ({rate === null ? 'sin tasa: escríbelo a mano' : `Tasa: ${rate} Bs`})
                   </label>
                   <input
                     type="number"

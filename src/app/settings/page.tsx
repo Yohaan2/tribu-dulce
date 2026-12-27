@@ -38,7 +38,7 @@ export default function SettingsPage() {
     }
   };
 
-  const isAdmin = currentUser?.role === 'ADMIN';
+  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPERADMIN';
 
   return (
     <MainLayout title="Configuración del Sistema">

@@ -1,6 +1,12 @@
 import { db } from '@/lib/db';
 import { ExchangeRate } from '@/types';
 
+const SYNC_TIMEOUT_MS = 5_000;
+const SYNC_RETRY_MS = 10 * 60_000;
+
+// Tras un fallo se usa la última tasa guardada sin volver a esperar al servicio externo en cada petición
+let nextSyncAt = 0;
+
 export class ExchangeRateService {
   static async getLatest(): Promise<ExchangeRate> {
     const rate = await db.getLatestExchangeRate();
@@ -13,11 +19,12 @@ export class ExchangeRateService {
       rateDate.setHours(0, 0, 0, 0);
 
       // Si la tasa no es de hoy, intentar sincronizar con la API externa
-      if (rateDate.getTime() !== today.getTime()) {
+      if (rateDate.getTime() !== today.getTime() && Date.now() >= nextSyncAt) {
         try {
           const syncedRate = await this.syncFromAPI();
           return syncedRate;
         } catch (syncError) {
+          nextSyncAt = Date.now() + SYNC_RETRY_MS;
           console.error('Error syncing from API, using cached rate:', syncError);
           return rate;
         }
@@ -26,32 +33,23 @@ export class ExchangeRateService {
       return rate;
     }
 
-    // Si no hay registros, intentar sincronizar con la API externa
-    try {
-      const syncedRate = await this.syncFromAPI();
-      return syncedRate;
-    } catch (syncError) {
-      console.error('Error syncing from API, using default rate:', syncError);
-      // Retornar una tasa por defecto si no hay registros en la BD
-      return {
-        id: 'default',
-        rate: 40.0, // Tasa de cambio por defecto para inicialización
-        source: 'BCV (Por Defecto)',
-        created_at: new Date().toISOString(),
-      };
-    }
+    // Sin registros solo sirve la tasa real: si falla, el error llega a la pantalla
+    return await this.syncFromAPI();
   }
 
   static async syncFromAPI(): Promise<ExchangeRate> {
     try {
-      const response = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+      const response = await fetch('https://ve.dolarapi.com/v1/dolares/oficial', {
+        signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
 
-      if (!data || !data.promedio) {
+      if (!(Number(data?.promedio) > 0)) {
         throw new Error('Invalid response from exchange rate API');
       }
 
-      const rate = data.promedio;
+      const rate = Number(data.promedio);
       const source = `BCV Oficial (${data.fechaActualizacion})`;
 
       return await this.create(rate, source);

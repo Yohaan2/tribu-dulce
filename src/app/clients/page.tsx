@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import SelectInput, { SelectOption } from '@/components/ui/select-input';
+import { LoadError } from '@/components/ui/load-error';
 import Pagination from '@/components/ui/pagination';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -28,7 +29,7 @@ export default function ClientsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState('');
   const limit = 10;
-  const { clients, total, totalPages, isLoading, createClient, updateClient, deleteClient } = useClients(currentPage, limit, search);
+  const { clients, total, totalPages, isLoading, loadFailed, isFetching, refetch, createClient, updateClient, deleteClient } = useClients(currentPage, limit, search);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [countryCode, setCountryCode] = useState('0412');
@@ -162,6 +163,8 @@ export default function ClientsPage() {
             <div className="flex h-60 items-center justify-center text-sm text-slate-400">
               Cargando lista de clientes...
             </div>
+          ) : loadFailed ? (
+            <LoadError what="los clientes" onRetry={refetch} isRetrying={isFetching} />
           ) : clients.length === 0 ? (
             <div className="flex h-60 flex-col items-center justify-center text-slate-400 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
               <Users size={40} className="mb-2 stroke-[1.5] text-slate-300" />

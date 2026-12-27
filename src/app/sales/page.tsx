@@ -7,7 +7,8 @@ import { useProducts } from '@/hooks/useProducts';
 import { useSales } from '@/hooks/useSales';
 import { useExchangeRate } from '@/hooks/useExchangeRate';
 import { useSalesStore } from '@/stores/sales.store';
-import { formatCurrencyUsd, formatCurrencyBs } from '@/lib/utils';
+import { formatCurrencyUsd, formatCurrencyBs, usdToBs } from '@/lib/utils';
+import { LoadError } from '@/components/ui/load-error';
 import { ShoppingCart, User, Plus, Minus, Trash, Check, Loader2, Save, CalendarDays } from 'lucide-react';
 import { Client, SaleStatus } from '@/types';
 import SelectInput, { SelectOption } from '@/components/ui/select-input';
@@ -15,9 +16,10 @@ import DateInput from '@/components/ui/date-input';
 
 export default function SalesPage() {
   const { clients, getClientByName } = useClients(1, 10);
-  const { products, isLoading: productsLoading } = useProducts();
+  const { products, isLoading: productsLoading, loadFailed: productsFailed, isFetching: productsFetching, refetch: refetchProducts } = useProducts();
   const { createSale, isCreating } = useSales();
-  const { exchangeRate } = useExchangeRate();
+  const { exchangeRate, isLoading: rateLoading, isFetching: rateFetching, refetch: refetchRate } = useExchangeRate();
+  const rate = exchangeRate ? Number(exchangeRate.rate) : null;
 
   // Zustand Store
   const {
@@ -36,10 +38,8 @@ export default function SalesPage() {
 
   // Sincronizar tasa de cambio en Zustand
   useEffect(() => {
-    if (exchangeRate) {
-      setExchangeRate(Number(exchangeRate.rate));
-    }
-  }, [exchangeRate, setExchangeRate]);
+    setExchangeRate(rate);
+  }, [rate, setExchangeRate]);
 
   const { totalUsd, totalBs } = calculateTotal();
   const [successMessage, setSuccessMessage] = useState('');
@@ -77,6 +77,11 @@ export default function SalesPage() {
     }
     if (items.length === 0) {
       alert('Agrega al menos un producto a la venta.');
+      return;
+    }
+
+    if (totalBs === null) {
+      alert('No hay tasa de cambio disponible. Reintenta cargarla antes de guardar la venta.');
       return;
     }
 
@@ -193,6 +198,8 @@ export default function SalesPage() {
                 <div className="flex h-40 items-center justify-center text-sm text-slate-400 bg-white rounded-2xl border border-slate-100 shadow-sm">
                   Cargando catálogo...
                 </div>
+              ) : productsFailed ? (
+                <LoadError what="los productos" onRetry={refetchProducts} isRetrying={productsFetching} />
               ) : products.length === 0 ? (
                 <p className="text-sm text-slate-400 py-6 text-center bg-white rounded-2xl border border-slate-100 shadow-sm">
                   No hay productos en el catálogo. Ve a la sección de Productos para agregar.
@@ -331,7 +338,7 @@ export default function SalesPage() {
                     {(() => {
                       const abono = parseFloat(partialPayment) || 0;
                       const remainingUsd = Math.max(0, totalUsd - abono);
-                      const remainingBs = remainingUsd * (exchangeRate ? Number(exchangeRate.rate) : 40);
+                      const remainingBs = usdToBs(remainingUsd, rate);
                       return (
                         <div className="flex flex-col gap-1.5 text-xs font-semibold border-t border-slate-200/50 pt-2.5">
                           <div className="flex justify-between text-slate-600">
@@ -377,9 +384,23 @@ export default function SalesPage() {
             </div>
           </div>
 
+          {rate === null && !rateLoading && (
+            <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <span>Sin tasa de cambio no se puede guardar la venta.</span>
+              <button
+                type="button"
+                onClick={() => refetchRate()}
+                disabled={rateFetching}
+                className="min-h-11 shrink-0 rounded-lg bg-amber-900 px-3 font-bold text-white disabled:opacity-60"
+              >
+                {rateFetching ? 'Cargando...' : 'Reintentar'}
+              </button>
+            </div>
+          )}
+
           <button
             onClick={handleCheckout}
-            disabled={isCreating || items.length === 0 || !client_id}
+            disabled={isCreating || items.length === 0 || !client_id || rate === null}
             className="w-full rounded-xl bg-[#541919] py-3.5 text-sm font-bold text-white shadow-md shadow-[#541919]/10 hover:bg-[#421313] active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 mt-2 md:mt-4"
           >
             {isCreating ? (

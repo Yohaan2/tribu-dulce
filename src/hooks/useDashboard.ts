@@ -34,6 +34,8 @@ export function useDashboard() {
     stats: dashboardQuery.data,
     isLoading: dashboardQuery.isLoading,
     error: dashboardQuery.error,
+    loadFailed: dashboardQuery.isLoadingError,
+    isFetching: dashboardQuery.isFetching,
     refetch: dashboardQuery.refetch,
   };
 }

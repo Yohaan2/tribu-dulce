@@ -33,6 +33,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import SelectInput, { SelectOption } from '@/components/ui/select-input';
+import { LoadError } from '@/components/ui/load-error';
 import { PredictionSummary, PredictionHistoryItem, PredictionItemComparison } from '@/types';
 
 export default function PredictionsPage() {
@@ -40,8 +41,13 @@ export default function PredictionsPage() {
     summary,
     isLoading,
     refetchActive,
+    activeFailed,
+    isActiveFetching,
     history,
     isHistoryLoading,
+    historyFailed,
+    isHistoryFetching,
+    refetchHistory,
     addPredictionItem,
     isAdding,
     updatePredictionItem,
@@ -291,7 +297,10 @@ export default function PredictionsPage() {
         {/* ========================================================================= */}
         {/* PESTAÑA 1: PREVISIÓN ACTIVA */}
         {/* ========================================================================= */}
-        {activeTab === 'active' && (
+        {activeTab === 'active' && activeFailed && (
+          <LoadError what="la previsión" onRetry={refetchActive} isRetrying={isActiveFetching} />
+        )}
+        {activeTab === 'active' && !activeFailed && (
           <div className="space-y-6">
             {/* Banner de Estado de la Previsión Activa */}
             <div className="flex flex-col gap-3 rounded-2xl border border-pink-100 bg-gradient-to-r from-pink-50/70 via-white to-pink-50/40 p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs">
@@ -1005,6 +1014,8 @@ export default function PredictionsPage() {
                   <Loader2 size={24} className="animate-spin text-pink-600" />
                   <span className="ml-2 text-xs">Cargando historial...</span>
                 </div>
+              ) : historyFailed ? (
+                <LoadError what="el historial" onRetry={refetchHistory} isRetrying={isHistoryFetching} />
               ) : history.length === 0 ? (
                 <div className="p-12 text-center text-slate-400 text-xs">
                   No hay previsiones archivadas aún. Al reiniciar la previsión activa, quedará guardada en este historial.

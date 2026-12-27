@@ -11,6 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { LoadError } from '@/components/ui/load-error';
 import { useDashboard, useSellerChart } from '@/hooks/useDashboard';
 import { useSellers } from '@/hooks/useUsers';
 import { useAuthStore } from '@/stores/auth.store';
@@ -25,18 +26,6 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-
-// Datos Mock en caso de que la BD esté vacía
-const MOCK_STATS = {
-  todaySales: 0,
-  weekSales: 0,
-  monthSales: 0,
-  pendingAmount: 0,
-  topClients: [
-  ],
-  weeklyChartData: [
-  ],
-};
 
 function getCurrentWeekRange() {
   const today = new Date();
@@ -55,17 +44,15 @@ function getCurrentWeekRange() {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { stats } = useDashboard();
+  const { stats, loadFailed, isFetching, refetch } = useDashboard();
   const role = useAuthStore((state) => state.user?.role);
   const [sellerId, setSellerId] = useState('');
   const canViewSellers = role === 'ADMIN' || role === 'SUPERADMIN';
   const sellers = useSellers(canViewSellers);
   const sellerChart = useSellerChart(sellerId, canViewSellers);
 
-  // Si está cargando, mostramos skeletons elegantes.
-  // Si los datos de la BD existen pero todo está en cero (vacía), podemos usar mock para fines de diseño/demo,
-  // pero mantendremos la lógica limpia. Combinamos stats con mock de fallback si no hay datos.
-  const activeStats = stats || MOCK_STATS;
+  // Mientras no haya datos se muestra un guion: un $0.00 parecería una cifra real
+  const money = (value?: number) => (value === undefined ? '—' : formatCurrencyUsd(value));
 
   return (
     <MainLayout title="Dashboard General">
@@ -99,6 +86,8 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {loadFailed && <LoadError what="el resumen" onRetry={refetch} isRetrying={isFetching} />}
+
         {/* Fila de Tarjetas (KPI Grid) */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {/* Card 1: Ventas Hoy */}
@@ -113,7 +102,7 @@ export default function DashboardPage() {
             </div>
             <div className="mt-4">
               <h3 className="text-lg font-black text-slate-800">
-                {formatCurrencyUsd(activeStats.todaySales)}
+                {money(stats?.todaySales)}
               </h3>
 
             </div>
@@ -131,7 +120,7 @@ export default function DashboardPage() {
             </div>
             <div className="mt-4">
               <h3 className="text-lg font-black text-slate-800">
-                {formatCurrencyUsd(activeStats.weekSales)}
+                {money(stats?.weekSales)}
               </h3>
               <p className="mt-1 text-[10px] text-slate-400 font-semibold">
                 {getCurrentWeekRange()}
@@ -151,7 +140,7 @@ export default function DashboardPage() {
             </div>
             <div className="mt-4">
               <h3 className="text-lg font-black text-slate-800">
-                {formatCurrencyUsd(activeStats.monthSales)}
+                {money(stats?.monthSales)}
               </h3>
               <p className="mt-1 text-[10px] text-slate-400 font-semibold">
                 Últimos 30 días corridos
@@ -171,7 +160,7 @@ export default function DashboardPage() {
             </div>
             <div className="mt-4">
               <h3 className="text-lg font-black text-amber-600">
-                {formatCurrencyUsd(activeStats.pendingAmount)}
+                {money(stats?.pendingAmount)}
               </h3>
               <p className="mt-1 text-[10px] text-slate-400 font-semibold">
                 Suma de deudas activas
@@ -190,7 +179,7 @@ export default function DashboardPage() {
             
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={activeStats.weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <BarChart data={stats?.weeklyChartData ?? []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="day" stroke="#d87c88" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis stroke="#d87c88" fontSize={11} tickLine={false} axisLine={false} />
@@ -219,7 +208,7 @@ export default function DashboardPage() {
               <p className="text-xs text-slate-400 mb-4">Clientes con mayor volumen acumulado</p>
 
               <div className="divide-y divide-slate-100">
-                {activeStats.topClients.map((client, idx) => (
+                {stats?.topClients.map((client, idx) => (
                   <div key={client.client_id} className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3">
                       <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-pink-50 text-xs font-bold text-pink-600">

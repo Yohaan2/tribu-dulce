@@ -42,6 +42,9 @@ export function useDebts() {
     debts: debtsQuery.data || [],
     isLoading: debtsQuery.isLoading,
     error: debtsQuery.error,
+    loadFailed: debtsQuery.isLoadingError,
+    isFetching: debtsQuery.isFetching,
+    refetch: debtsQuery.refetch,
     payDebt: payMutation.mutateAsync,
     isPaying: payMutation.isPending,
   };

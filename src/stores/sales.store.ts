@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { usdToBs } from '@/lib/utils';
 import { Product, SaleStatus } from '@/types';
 
 export interface CartItem {
@@ -12,7 +13,7 @@ interface SalesStoreState {
   items: CartItem[];
   client_id: string | null;
   status: SaleStatus;
-  exchangeRate: number;
+  exchangeRate: number | null;
   
   // Acciones
   addItem: (product: Product, quantity?: number) => void;
@@ -21,17 +22,17 @@ interface SalesStoreState {
   clearCart: () => void;
   setClientId: (clientId: string | null) => void;
   setStatus: (status: SaleStatus) => void;
-  setExchangeRate: (rate: number) => void;
+  setExchangeRate: (rate: number | null) => void;
   
   // Calculadores
-  calculateTotal: () => { totalUsd: number; totalBs: number };
+  calculateTotal: () => { totalUsd: number; totalBs: number | null };
 }
 
 export const useSalesStore = create<SalesStoreState>((set, get) => ({
   items: [],
   client_id: null,
   status: 'PENDING',
-  exchangeRate: 40.0, // Tasa por defecto
+  exchangeRate: null, // Sin tasa no se puede vender
   
   addItem: (product, quantity = 1) => {
     set((state) => {
@@ -95,11 +96,11 @@ export const useSalesStore = create<SalesStoreState>((set, get) => ({
       (acc, item) => acc + item.price_usd * item.quantity,
       0
     );
-    const totalBs = totalUsd * state.exchangeRate;
+    const totalBs = usdToBs(totalUsd, state.exchangeRate);
     
     return {
       totalUsd: Number(totalUsd.toFixed(2)),
-      totalBs: Number(totalBs.toFixed(2)),
+      totalBs: totalBs === null ? null : Number(totalBs.toFixed(2)),
     };
   },
 }));

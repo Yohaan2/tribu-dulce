@@ -6,7 +6,8 @@ import { useSales, useAssignSale } from '@/hooks/useSales';
 import { useSellers } from '@/hooks/useUsers';
 import { useProducts } from '@/hooks/useProducts';
 import { useExchangeRate } from '@/hooks/useExchangeRate';
-import { formatCurrencyUsd, formatCurrencyBs } from '@/lib/utils';
+import { formatCurrencyUsd, formatCurrencyBs, usdToBs } from '@/lib/utils';
+import { LoadError } from '@/components/ui/load-error';
 import { 
   Search, 
   Plus, 
@@ -44,6 +45,9 @@ export default function SalesHistoryPage() {
   const {
     sales,
     isLoading,
+    loadFailed,
+    isFetching,
+    refetch,
     updateSale,
     isUpdatingSale,
     deleteSale,
@@ -52,7 +56,7 @@ export default function SalesHistoryPage() {
   const { products } = useProducts();
   const { exchangeRate } = useExchangeRate();
 
-  const rate = exchangeRate ? Number(exchangeRate.rate) : 40.0;
+  const rate = exchangeRate ? Number(exchangeRate.rate) : null;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<FilterType>('Todas');
@@ -240,7 +244,7 @@ export default function SalesHistoryPage() {
   }, [editingItems]);
 
   const editingTotalBs = useMemo(() => {
-    return editingTotalUsd * rate;
+    return usdToBs(editingTotalUsd, rate);
   }, [editingTotalUsd, rate]);
 
   const handleOpenConfirm = () => {
@@ -366,6 +370,8 @@ export default function SalesHistoryPage() {
             <Loader2 className="animate-spin text-[#7A2F2B] mb-2" size={28} />
             <p className="text-xs font-bold">Cargando transacciones...</p>
           </div>
+        ) : loadFailed ? (
+          <LoadError what="las ventas" onRetry={refetch} isRetrying={isFetching} />
         ) : groupedSales.length === 0 ? (
           <div className="bg-white border border-dashed border-[#EADED9] rounded-3xl p-10 text-center flex flex-col items-center justify-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-[#FAF5F3] text-[#7A2F2B] flex items-center justify-center">

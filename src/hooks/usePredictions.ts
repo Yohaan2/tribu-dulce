@@ -119,10 +119,14 @@ export function usePredictions() {
     isLoading: activeQuery.isLoading,
     error: activeQuery.error,
     refetchActive: activeQuery.refetch,
+    activeFailed: activeQuery.isLoadingError,
+    isActiveFetching: activeQuery.isFetching,
     
     history: historyQuery.data || [],
     isHistoryLoading: historyQuery.isLoading,
     refetchHistory: historyQuery.refetch,
+    historyFailed: historyQuery.isLoadingError,
+    isHistoryFetching: historyQuery.isFetching,
 
     addPredictionItem: addMutation.mutateAsync,
     isAdding: addMutation.isPending,

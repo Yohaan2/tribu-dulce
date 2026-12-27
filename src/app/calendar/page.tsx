@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { LoadError } from '@/components/ui/load-error';
 import { useSales } from '@/hooks/useSales';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, ShoppingBag } from 'lucide-react';
 import { formatCurrencyUsd } from '@/lib/utils';
@@ -16,7 +17,7 @@ interface DayData {
 
 export default function CalendarPage() {
   const router = useRouter();
-  const { sales, isLoading } = useSales();
+  const { sales, loadFailed, isFetching, refetch } = useSales();
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Por defecto el mes actual de forma dinámica
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
@@ -197,6 +198,8 @@ export default function CalendarPage() {
             <CalendarIcon size={16} className="stroke-[2]" />
           </button>
         </div>
+
+        {loadFailed && <LoadError what="las ventas" onRetry={refetch} isRetrying={isFetching} />}
 
         {/* Cuadrícula del Calendario */}
         <div className="border border-[#EADED9] rounded-3xl overflow-hidden bg-white shadow-sm">

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { LoadError } from '@/components/ui/load-error';
 import { useProducts } from '@/hooks/useProducts';
 import { useExchangeRate } from '@/hooks/useExchangeRate';
 import {
@@ -25,7 +26,7 @@ interface Product {
 }
 
 export default function ProductsPage() {
-  const { products, isLoading, createProduct, updateProduct, deleteProduct } = useProducts();
+  const { products, isLoading, loadFailed, isFetching, refetch, createProduct, updateProduct, deleteProduct } = useProducts();
   const { exchangeRate } = useExchangeRate();
 
   const [name, setName] = useState('');
@@ -143,6 +144,8 @@ export default function ProductsPage() {
             <div className="flex h-60 items-center justify-center text-sm text-slate-400">
               Cargando catálogo de productos...
             </div>
+          ) : loadFailed ? (
+            <LoadError what="los productos" onRetry={refetch} isRetrying={isFetching} />
           ) : products.length === 0 ? (
             <div className="flex h-60 flex-col items-center justify-center text-slate-400 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
               <Package size={40} className="mb-2 stroke-[1.5] text-slate-300" />
