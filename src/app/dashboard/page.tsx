@@ -17,15 +17,12 @@ import { useSellers } from '@/hooks/useUsers';
 import { useAuthStore } from '@/stores/auth.store';
 import { useState } from 'react';
 import { formatCurrencyUsd } from '@/lib/utils';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+const SalesBarChart = dynamic(() => import('@/components/charts/sales-bar-chart'), {
+  ssr: false,
+  loading: () => <div className="h-full animate-pulse rounded-xl bg-slate-50" />,
+});
 
 function getCurrentWeekRange() {
   const today = new Date();
@@ -178,26 +175,7 @@ export default function DashboardPage() {
             <p className="text-xs text-slate-400 mb-4">Ingresos por ventas de los últimos 7 días</p>
             
             <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats?.weeklyChartData ?? []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="day" stroke="#d87c88" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#d87c88" fontSize={11} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    contentStyle={{ background: '#0f172a', borderRadius: '12px', border: 'none' }}
-                    labelStyle={{ color: '#f8fafc', fontWeight: 'bold' }}
-                    itemStyle={{ color: '#d87c88' }}
-                    formatter={(value) => [`$${value}`, 'Vendido']}
-                  />
-                  <Bar dataKey="amount" fill="#64241c" radius={[6, 6, 0, 0]} />
-                  <defs>
-                    <linearGradient id="colorUv" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ec4899" stopOpacity={0.8}/>
-                      <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.8}/>
-                    </linearGradient>
-                  </defs>
-                </BarChart>
-              </ResponsiveContainer>
+              <SalesBarChart data={stats?.weeklyChartData ?? []} />
             </div>
           </div>
 
@@ -249,9 +227,7 @@ export default function DashboardPage() {
             </select>
           </div>
           {sellerChart.error && <p className="text-sm text-rose-600">No se pudieron cargar las ventas.</p>}
-          <div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={sellerChart.data || []}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="day" fontSize={11} /><YAxis fontSize={11} /><Tooltip /><Bar dataKey="amount" name="Vendido" fill="#64241c" radius={[6, 6, 0, 0]} />
-          </BarChart></ResponsiveContainer></div>
+          <div className="h-64"><SalesBarChart data={sellerChart.data || []} /></div>
         </section>}
       </div>
     </MainLayout>
