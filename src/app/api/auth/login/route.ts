@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { comparePassword } from '@/lib/auth/password';
 import { generateToken } from '@/lib/auth/jwt';
+import { setSessionCookie } from '@/lib/auth/withAuth';
 import { AuditService } from '@/services/audit.service';
 
 // Almacén básico en memoria para rate limiting
@@ -45,8 +46,8 @@ function resetRateLimit(ip: string) {
 }
 
 export async function POST(request: Request) {
-  // Obtener IP del cliente para el rate limiter
-  const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  // X-Real-IP la fija Nginx; X-Forwarded-For lo puede inventar el cliente para saltarse el límite
+  const ip = request.headers.get('x-real-ip') || 'local';
 
   // Validar rate limiting
   const rateLimit = checkRateLimit(ip);
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { email, password } = body;
 
-    if (!email || !password) {
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
       return NextResponse.json(
         { success: false, error: 'Email y contraseña son requeridos.' },
         { status: 400 }
@@ -138,13 +139,7 @@ export async function POST(request: Request) {
       },
     }, { status: 200 });
 
-    response.cookies.set('auth_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 60 * 60,
-    });
+    setSessionCookie(response, token);
 
     return response;
 
