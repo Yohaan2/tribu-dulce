@@ -25,6 +25,17 @@ export const UpdateSaleSchema = z.object({
   items: z.array(z.object({ product_id, quantity, unit_price })).min(1, { message: 'La venta debe tener al menos un producto.' }).optional(),
 }).refine((input) => input.status || input.items, { message: 'No hay cambios que guardar.' });
 
+/** "Pendientes" incluye las ventas con abonos. */
+export const SALE_STATUS_FILTERS = { pending: ['PENDING', 'PARTIAL'], paid: ['PAID'] } satisfies Record<string, z.infer<typeof status>[]>;
+
+export const SalesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['pending', 'paid']).optional(),
+  from: z.coerce.date().optional(),
+});
+
 export type CreateSaleInput = z.infer<typeof CreateSaleSchema>;
 export type UpdateSaleInput = z.infer<typeof UpdateSaleSchema>;
 

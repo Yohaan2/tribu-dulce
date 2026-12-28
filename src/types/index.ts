@@ -44,6 +44,14 @@ export interface Sale {
   creator_profile?: UserProfile;
 }
 
+/** Resumen de un día para el calendario. */
+export interface DailySales {
+  day: number;
+  count: number;
+  total_usd: number;
+  top_products: Array<{ name: string; total_usd: number }>;
+}
+
 export interface SaleItem {
   id: string;
   sale_id: string;
@@ -77,7 +85,7 @@ export interface AuditLog {
   action: string;
   entity_type: string | null;
   entity_id: string | null;
-  details: Record<string, any> | null;
+  details: Record<string, unknown> | null;
   created_at: string;
   formatted_datetime: string;
 }
@@ -87,7 +95,7 @@ export interface CreateAuditLogInput {
   action: string;
   entity_type?: string;
   entity_id?: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 // Interfaz para el Dashboard

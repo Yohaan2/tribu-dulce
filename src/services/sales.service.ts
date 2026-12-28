@@ -1,13 +1,18 @@
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { fromCents, roundMoney, toCents } from '@/lib/money';
-import { Sale, UserRole } from '@/types';
+import type { SalesFilter } from '@/lib/db/interface';
+import { DailySales, Sale, UserRole } from '@/types';
 import { CreateSaleInput, UpdateSaleInput } from '@/schemas/sale.schema';
 import { ExchangeRateService } from './exchange-rate.service';
 
 export class SalesService {
-  static async getAll(sellerId?: string): Promise<Sale[]> {
-    return await db.getSales(sellerId);
+  static async getPage(filter: SalesFilter): Promise<{ data: Sale[]; total: number }> {
+    return await db.getSales(filter);
+  }
+
+  static async getDaily(month: string, sellerId?: string): Promise<DailySales[]> {
+    return await db.getDailySales(month, sellerId);
   }
 
   static async getById(id: string): Promise<Sale> {

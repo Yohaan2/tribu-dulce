@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource, Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn, ILike, In, Between, MoreThanOrEqual, LessThanOrEqual, QueryFailedError, type EntityManager, type FindOptionsWhere } from 'typeorm';
-import { Client, Product, Sale, Payment, ExchangeRate, DashboardStats, SaleStatus, UserProfile, AuditLog, CreateAuditLogInput, Prediction, PredictionStatus, PredictionItem, PredictionHistoryItem } from '@/types';
+import { Client, DailySales, Product, Sale, Payment, ExchangeRate, DashboardStats, SaleStatus, AuditLog, CreateAuditLogInput, Prediction, PredictionStatus, PredictionHistoryItem } from '@/types';
 import { CreateClientInput, UpdateClientInput } from '@/schemas/client.schema';
 import { CreateProductInput, UpdateProductInput } from '@/schemas/product.schema';
 import { NewSale, UpdateSaleInput } from '@/schemas/sale.schema';
@@ -8,7 +8,7 @@ import { CreateClientPaymentInput, CreatePaymentInput } from '@/schemas/payment.
 import { CreatePredictionItemInput, UpdatePredictionItemInput } from '@/schemas/prediction.schema';
 import { AppError } from '@/lib/errors';
 import { fromCents, roundMoney, toCents } from '@/lib/money';
-import { DatabaseAdapter } from './interface';
+import { DatabaseAdapter, SalesFilter } from './interface';
 import type { UserRole } from '@/types';
 
 // =========================================================================
@@ -207,7 +207,7 @@ export class AuditLogEntity {
   entity_id!: string;
 
   @Column({ type: 'jsonb', nullable: true })
-  details!: Record<string, any>;
+  details!: Record<string, unknown>;
 
   @Column({ type: 'timestamp with time zone', default: () => 'CURRENT_TIMESTAMP' })
   created_at!: Date;
@@ -294,8 +294,6 @@ async function connect(): Promise<DataSource> {
     throw new Error('DATABASE_URL environment variable is not defined.');
   }
 
-  const sslEnabled = process.env.DATABASE_SSL === 'true';
-
   return await new DataSource({
     type: 'postgres',
     url: databaseUrl,
@@ -320,7 +318,23 @@ async function connect(): Promise<DataSource> {
 }
 
 // Helper para mapear strings de tipo numeric a numbers de javascript
-const toNumber = (val: any): number => (val !== undefined && val !== null ? Number(val) : 0);
+const toNumber = (val: unknown): number => (val !== undefined && val !== null ? Number(val) : 0);
+
+/** El negocio opera en esta zona: un día empieza y termina a medianoche de aquí. */
+const TIME_ZONE = 'America/Caracas';
+
+/** Lo pagado de cada venta "s", para sumar deudas sin traer las ventas a memoria. */
+const PAID_BY_SALE = 'LEFT JOIN LATERAL (SELECT COALESCE(SUM(amount_usd), 0) AS usd FROM payments WHERE sale_id = s.id) paid ON true';
+
+/** Borra un registro; si otros dependen de él, lo explica en vez de fallar con un error de la base. */
+async function deleteUnused(remove: () => Promise<unknown>, inUseMessage: string) {
+  try {
+    await remove();
+  } catch (error) {
+    if (error instanceof QueryFailedError && error.driverError.code === '23503') throw new AppError(inUseMessage, 409);
+    throw error;
+  }
+}
 
 const mapPayment = (p: PaymentEntity): Payment => ({
   id: p.id,
@@ -343,13 +357,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const skip = page && limit ? (page - 1) * limit : undefined;
     const take = limit;
 
-    // Obtenemos clientes paginados con sales y sus payments
     const [clients, total] = await repo.findAndCount({
-      relations: {
-        sales: {
-          payments: true,
-        },
-      },
       where: search
         ? [
             { name: ILike(`%${search}%`) },
@@ -361,21 +369,25 @@ export class PostgresAdapter implements DatabaseAdapter {
       take,
     });
 
+    const stats: Array<{ client_id: string; purchased: string; debt: string | null }> = await ds.query(
+      `SELECT s.client_id, SUM(s.total_usd) AS purchased,
+              SUM(s.total_usd - paid.usd) FILTER (WHERE s.status IN ('PENDING', 'PARTIAL')) AS debt
+       FROM sales s ${PAID_BY_SALE}
+       WHERE s.client_id = ANY($1)
+       GROUP BY s.client_id`,
+      [clients.map((client) => client.id)]
+    );
+    const statsByClient = new Map(stats.map((row) => [row.client_id, row]));
+
     return {
       data: clients.map((c) => ({
         id: c.id,
         name: c.name,
         phone: c.phone || null,
         created_at: c.created_at.toISOString(),
-        sales: c.sales?.map((s) => ({
-          id: s.id,
-          total_usd: toNumber(s.total_usd),
-          status: s.status,
-          payments: s.payments?.map((p) => ({
-            amount_usd: toNumber(p.amount_usd),
-          })),
-        })),
-      })) as any[],
+        total_purchased: toNumber(statsByClient.get(c.id)?.purchased),
+        debt_pending: Math.max(0, toNumber(statsByClient.get(c.id)?.debt)),
+      })),
       total,
     };
   }
@@ -384,7 +396,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
     const client = await repo.findOne({ where: { id } });
-    if (!client) throw new Error('Cliente no encontrado');
+    if (!client) throw new AppError('Cliente no encontrado', 404);
     return {
       id: client.id,
       name: client.name,
@@ -413,7 +425,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
     const client = await repo.findOne({ where: { id } });
-    if (!client) throw new Error('Cliente no encontrado');
+    if (!client) throw new AppError('Cliente no encontrado', 404);
     
     if (input.name !== undefined) client.name = input.name;
     if (input.phone !== undefined) client.phone = input.phone || '';
@@ -430,7 +442,7 @@ export class PostgresAdapter implements DatabaseAdapter {
   async deleteClient(id: string): Promise<void> {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
-    await repo.delete(id);
+    await deleteUnused(() => repo.delete(id), 'No se puede eliminar: el cliente tiene ventas registradas.');
   }
 
   // --- PRODUCTOS ---
@@ -450,7 +462,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
     const product = await repo.findOne({ where: { id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
     return {
       id: product.id,
       name: product.name,
@@ -479,7 +491,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
     const product = await repo.findOne({ where: { id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
 
     if (input.name !== undefined) product.name = input.name;
     if (input.price_usd !== undefined) product.price_usd = input.price_usd;
@@ -496,7 +508,7 @@ export class PostgresAdapter implements DatabaseAdapter {
   async deleteProduct(id: string): Promise<void> {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
-    await repo.delete(id);
+    await deleteUnused(() => repo.delete(id), 'No se puede eliminar: el producto está en ventas o previsiones.');
   }
 
   // --- VENTAS ---
@@ -542,22 +554,71 @@ export class PostgresAdapter implements DatabaseAdapter {
     };
   }
 
-  async getSales(sellerId?: string): Promise<Sale[]> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(SaleEntity);
+  async getSales({ sellerId, search, statuses, from, page, limit }: SalesFilter): Promise<{ data: Sale[]; total: number }> {
+    const repo = (await getDataSource()).getRepository(SaleEntity);
+    const query = repo.createQueryBuilder('sale').select('sale.id', 'id');
+
+    if (sellerId) query.andWhere('sale.created_by = :sellerId', { sellerId });
+    if (statuses) query.andWhere('sale.status IN (:...statuses)', { statuses });
+    if (from) query.andWhere('sale.created_at >= :from', { from });
+    if (search) {
+      query.andWhere(
+        `(EXISTS (SELECT 1 FROM clients c WHERE c.id = sale.client_id AND c.name ILIKE :term)
+          OR EXISTS (SELECT 1 FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = sale.id AND p.name ILIKE :term))`,
+        { term: `%${search.replace(/[\\%_]/g, '\\$&')}%` }
+      );
+    }
+
+    const total = await query.getCount();
+    const rows = await query
+      .orderBy('sale.created_at', 'DESC')
+      .addOrderBy('sale.id', 'DESC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    if (rows.length === 0) return { data: [], total };
+
     const list = await repo.find({
-      relations: {
-        client: true,
-        items: {
-          product: true,
-        },
-        payments: true,
-        creator_profile: true,
-      },
-      where: sellerId ? { created_by: sellerId } : undefined,
-      order: { created_at: 'DESC' },
+      where: { id: In(rows.map(({ id }) => id)) },
+      relations: { client: true, items: { product: true }, payments: true, creator_profile: true },
+      order: { created_at: 'DESC', id: 'DESC' },
     });
-    return list.map((s) => this.mapSaleEntity(s));
+    return { data: list.map((s) => this.mapSaleEntity(s)), total };
+  }
+
+  async getDailySales(month: string, sellerId?: string): Promise<DailySales[]> {
+    const ds = await getDataSource();
+    const monthSales = `
+      WITH month_sales AS (
+        SELECT id, total_usd, EXTRACT(DAY FROM created_at AT TIME ZONE $2)::int AS day
+        FROM sales
+        WHERE created_at >= $1::timestamp AT TIME ZONE $2
+          AND created_at < ($1::timestamp + INTERVAL '1 month') AT TIME ZONE $2
+          AND ($3::uuid IS NULL OR created_by = $3::uuid)
+      )`;
+    const params = [`${month}-01`, TIME_ZONE, sellerId ?? null];
+
+    const days: Array<{ day: number; count: number; total: string }> = await ds.query(
+      `${monthSales} SELECT day, COUNT(*)::int AS count, SUM(total_usd) AS total FROM month_sales GROUP BY day ORDER BY day`,
+      params
+    );
+    const products: Array<{ day: number; name: string; total: string }> = await ds.query(
+      `${monthSales}
+       SELECT day, name, total FROM (
+         SELECT m.day, p.name, SUM(i.subtotal) AS total,
+                ROW_NUMBER() OVER (PARTITION BY m.day ORDER BY SUM(i.subtotal) DESC, p.name) AS position
+         FROM month_sales m JOIN sale_items i ON i.sale_id = m.id JOIN products p ON p.id = i.product_id
+         GROUP BY m.day, p.name
+       ) ranked WHERE position <= 3 ORDER BY day, position`,
+      params
+    );
+
+    return days.map(({ day, count, total }) => ({
+      day,
+      count,
+      total_usd: toNumber(total),
+      top_products: products.filter((product) => product.day === day).map(({ name, total: usd }) => ({ name, total_usd: toNumber(usd) })),
+    }));
   }
 
   async getSalesBetweenDates(startDate: Date, endDate?: Date, sellerId?: string): Promise<Sale[]> {
@@ -821,80 +882,37 @@ export class PostgresAdapter implements DatabaseAdapter {
     weekEndDate.setDate(weekEndDate.getDate() + 7);
     const monthDate = new Date(monthStart);
 
-    // 1. Ventas de Hoy
-    const todaySalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :todayDate', { todayDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const todaySales = toNumber(todaySalesData?.sum);
+    const seller = sellerId ?? null;
+    const [totals]: Array<Record<'today' | 'week' | 'month', string | null>> = await ds.query(
+      `SELECT SUM(total_usd) FILTER (WHERE created_at >= $1) AS today,
+              SUM(total_usd) FILTER (WHERE created_at >= $2 AND created_at < $3) AS week,
+              SUM(total_usd) FILTER (WHERE created_at >= $4) AS month
+       FROM sales
+       WHERE created_at >= LEAST($1::timestamptz, $2::timestamptz, $4::timestamptz) AND ($5::uuid IS NULL OR created_by = $5::uuid)`,
+      [todayDate, weekDate, weekEndDate, monthDate, seller]
+    );
 
-    // 2. Ventas de la Semana
-    const weekSalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :weekDate', { weekDate })
-      .andWhere('sale.created_at < :weekEndDate', { weekEndDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const weekSales = toNumber(weekSalesData?.sum);
+    const [pending]: Array<{ amount: string | null }> = await ds.query(
+      `SELECT SUM(GREATEST(s.total_usd - paid.usd, 0)) AS amount
+       FROM sales s ${PAID_BY_SALE}
+       WHERE s.status IN ('PENDING', 'PARTIAL') AND ($1::uuid IS NULL OR s.created_by = $1::uuid)`,
+      [seller]
+    );
 
-    // 3. Ventas del Mes
-    const monthSalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :monthDate', { monthDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const monthSales = toNumber(monthSalesData?.sum);
+    const topClients: Array<{ client_id: string; client_name: string; total_spent: string; sales_count: number }> = await ds.query(
+      `SELECT c.id AS client_id, c.name AS client_name, SUM(s.total_usd) AS total_spent, COUNT(*)::int AS sales_count
+       FROM sales s JOIN clients c ON c.id = s.client_id
+       WHERE $1::uuid IS NULL OR s.created_by = $1::uuid
+       GROUP BY c.id, c.name ORDER BY total_spent DESC, c.name LIMIT 5`,
+      [seller]
+    );
 
-    // 4. Monto pendiente por cobrar (deudas)
-    const pendingSales = await saleRepo.createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.payments', 'payment')
-      .where('sale.status IN (:...statuses)', { statuses: ['PENDING', 'PARTIAL'] })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getMany();
-
-    let pendingAmount = 0;
-    pendingSales.forEach((sale) => {
-      const totalPaid = (sale.payments || []).reduce((acc, curr) => acc + toNumber(curr.amount_usd), 0);
-      const outstanding = toNumber(sale.total_usd) - totalPaid;
-      if (outstanding > 0) {
-        pendingAmount += outstanding;
-      }
-    });
-
-    // 5. Clientes top (más compras)
-    const allSalesWithClients = await saleRepo.createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.client', 'client')
-      .where(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getMany();
-
-    const clientMap: Record<string, { name: string; totalSpent: number; count: number }> = {};
-    allSalesWithClients.forEach((sale) => {
-      if (sale.client) {
-        const cId = sale.client.id;
-        if (!clientMap[cId]) {
-          clientMap[cId] = { name: sale.client.name, totalSpent: 0, count: 0 };
-        }
-        clientMap[cId].totalSpent += toNumber(sale.total_usd);
-        clientMap[cId].count += 1;
-      }
-    });
-
-    const topClients = Object.entries(clientMap)
-      .map(([id, info]) => ({
-        client_id: id,
-        client_name: info.name,
-        total_spent: info.totalSpent,
-        sales_count: info.count,
-      }))
-      .sort((a, b) => b.total_spent - a.total_spent)
-      .slice(0, 5);
-
-    // 6. Datos semanales para el gráfico (últimos 7 días)
+    // Datos semanales para el gráfico (últimos 7 días)
     const chartStart = new Date();
     chartStart.setHours(0, 0, 0, 0);
     chartStart.setDate(chartStart.getDate() - 6);
     const weekSalesList = await saleRepo.createQueryBuilder('sale')
+      .select(['sale.id', 'sale.created_at', 'sale.total_usd'])
       .where('sale.created_at >= :chartStart', { chartStart })
       .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
       .getMany();
@@ -922,11 +940,11 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
 
     return {
-      todaySales,
-      weekSales,
-      monthSales,
-      pendingAmount,
-      topClients,
+      todaySales: toNumber(totals.today),
+      weekSales: toNumber(totals.week),
+      monthSales: toNumber(totals.month),
+      pendingAmount: toNumber(pending.amount),
+      topClients: topClients.map((client) => ({ ...client, total_spent: toNumber(client.total_spent) })),
       weeklyChartData,
     };
   }
@@ -936,7 +954,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(AuditLogEntity);
 
-    const where: any = {};
+    const where: FindOptionsWhere<AuditLogEntity> = {};
     if (startDate && endDate) {
       const start = new Date(startDate.includes('T') ? startDate : `${startDate}T00:00:00.000Z`);
       const end = new Date(endDate.includes('T') ? endDate : `${endDate}T23:59:59.999Z`);
@@ -1087,7 +1105,7 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     // 1. Obtener producto para asegurar existencia y precio
     const product = await prodRepo.findOne({ where: { id: input.product_id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
 
     let totalCost = input.total_cost !== undefined ? input.total_cost : 0;
     let unitCost = input.unit_cost !== undefined ? input.unit_cost : 0;
@@ -1119,9 +1137,7 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     // 3. Revisar si el producto ya existe en los items de esta previsión
     const existingItem = active.items?.find((i) => i.product_id === input.product_id);
-    console.log('Existing item', existingItem);
     if (existingItem) {
-      console.log('Updating existing item');
       existingItem.estimated_quantity += input.estimated_quantity;
       existingItem.total_cost = (Number(existingItem.total_cost) || 0) + totalCost;
       existingItem.unit_cost = existingItem.estimated_quantity > 0
@@ -1129,7 +1145,6 @@ export class PostgresAdapter implements DatabaseAdapter {
         : unitCost;
       await itemRepo.save(existingItem);
     } else {
-      console.log('Creating new item');
       const newItem = itemRepo.create({
         prediction_id: active.id,
         product_id: input.product_id,
@@ -1155,7 +1170,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const predRepo = ds.getRepository(PredictionEntity);
     const item = await itemRepo.findOne({ where: { id: itemId } });
 
-    if (!item) throw new Error('Item de previsión no encontrado');
+    if (!item) throw new AppError('Item de previsión no encontrado', 404);
 
     if (input.estimated_quantity !== undefined) {
       item.estimated_quantity = input.estimated_quantity;
@@ -1212,14 +1227,19 @@ export class PostgresAdapter implements DatabaseAdapter {
       order: { started_at: 'DESC' },
     });
 
+    // Vendido de cada producto mientras duró cada previsión, en una sola consulta
+    const soldRows: Array<{ prediction_id: string; product_id: string; quantity: number; amount: string }> = await ds.query(
+      `SELECT p.id AS prediction_id, i.product_id, SUM(i.quantity)::int AS quantity, SUM(i.subtotal) AS amount
+       FROM predictions p
+       JOIN sales s ON s.created_at >= p.started_at AND s.created_at <= COALESCE(p.finished_at, now())
+       JOIN sale_items i ON i.sale_id = s.id
+       GROUP BY p.id, i.product_id`
+    );
+    const soldByItem = new Map(soldRows.map((row) => [`${row.prediction_id}:${row.product_id}`, row]));
+
     const historyItems: PredictionHistoryItem[] = [];
 
     for (const p of predictions) {
-      const startDate = new Date(p.started_at);
-      const endDate = p.finished_at ? new Date(p.finished_at) : new Date();
-
-      // Ventas ocurridas en ese período
-      const sales = await this.getSalesBetweenDates(startDate, endDate);
 
       let totalEstQty = 0;
       let totalEstSales = 0;
@@ -1238,18 +1258,9 @@ export class PostgresAdapter implements DatabaseAdapter {
         totalEstSales += estQty * uPrice;
         totalEstProfit += estQty * uPrice - totalCost;
 
-        // Calcular ventas reales para este producto
-        let prodSoldQty = 0;
-        let prodRealSales = 0;
-
-        for (const sale of sales) {
-          for (const sItem of sale.items || []) {
-            if (sItem.product_id === item.product_id) {
-              prodSoldQty += sItem.quantity;
-              prodRealSales += toNumber(sItem.subtotal);
-            }
-          }
-        }
+        const sold = soldByItem.get(`${p.id}:${item.product_id}`);
+        const prodSoldQty = sold?.quantity ?? 0;
+        const prodRealSales = toNumber(sold?.amount);
 
         totalSoldQty += prodSoldQty;
         totalRealSales += prodRealSales;

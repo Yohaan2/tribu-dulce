@@ -1,9 +1,19 @@
-import { Client, Product, Sale, Payment, ExchangeRate, DashboardStats, AuditLog, CreateAuditLogInput, Prediction, PredictionSummary, PredictionHistoryItem } from '@/types';
+import { Client, DailySales, Product, Sale, SaleStatus, Payment, ExchangeRate, DashboardStats, AuditLog, CreateAuditLogInput, Prediction, PredictionHistoryItem } from '@/types';
 import { CreateClientInput, UpdateClientInput } from '@/schemas/client.schema';
 import { CreateProductInput, UpdateProductInput } from '@/schemas/product.schema';
 import { NewSale, UpdateSaleInput } from '@/schemas/sale.schema';
 import { CreateClientPaymentInput, CreatePaymentInput } from '@/schemas/payment.schema';
 import { CreatePredictionItemInput, UpdatePredictionItemInput } from '@/schemas/prediction.schema';
+
+export interface SalesFilter {
+  sellerId?: string;
+  /** Nombre del cliente o de un producto */
+  search?: string;
+  statuses?: SaleStatus[];
+  from?: Date;
+  page: number;
+  limit: number;
+}
 
 export interface DatabaseAdapter {
   // --- CLIENTES ---
@@ -21,7 +31,9 @@ export interface DatabaseAdapter {
   deleteProduct(id: string): Promise<void>;
 
   // --- VENTAS ---
-  getSales(sellerId?: string): Promise<Sale[]>;
+  getSales(filter: SalesFilter): Promise<{ data: Sale[]; total: number }>;
+  /** Totales por día de un mes con formato AAAA-MM. */
+  getDailySales(month: string, sellerId?: string): Promise<DailySales[]>;
   getSalesBetweenDates(startDate: Date, endDate?: Date, sellerId?: string): Promise<Sale[]>;
   getSaleById(id: string): Promise<Sale>;
   getSaleByIdempotencyKey(key: string): Promise<Sale | null>;

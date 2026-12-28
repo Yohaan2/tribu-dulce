@@ -1,14 +1,28 @@
 import { NextResponse } from 'next/server';
 import { SalesService } from '@/services/sales.service';
 import { AuditService } from '@/services/audit.service';
-import { CreateSaleSchema } from '@/schemas/sale.schema';
+import { CreateSaleSchema, SALE_STATUS_FILTERS, SalesQuerySchema } from '@/schemas/sale.schema';
 import { errorResponse } from '@/lib/errors';
 import { AuthenticatedRequest, withAuth } from '@/lib/auth/withAuth';
 
 export const GET = withAuth(async (request: AuthenticatedRequest) => {
   try {
-    const sales = await SalesService.getAll(request.user?.role === 'EMPLOYEE' ? request.user.id : undefined);
-    return NextResponse.json({ success: true, data: sales });
+    const query = SalesQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if (!query.success) {
+      return NextResponse.json({ success: false, error: query.error.issues[0].message }, { status: 400 });
+    }
+    const { status, ...filter } = query.data;
+
+    const { data, total } = await SalesService.getPage({
+      ...filter,
+      statuses: status && SALE_STATUS_FILTERS[status],
+      sellerId: request.user?.role === 'EMPLOYEE' ? request.user.id : undefined,
+    });
+    return NextResponse.json({
+      success: true,
+      data,
+      pagination: { page: filter.page, limit: filter.limit, total, totalPages: Math.ceil(total / filter.limit) },
+    });
   } catch (error) {
     return errorResponse(error, 'Error al obtener ventas');
   }
