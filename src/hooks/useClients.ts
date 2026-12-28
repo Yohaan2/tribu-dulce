@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Client } from '@/types';
 import { CreateClientInput, UpdateClientInput } from '@/schemas/client.schema';
 import { authFetch } from '@/lib/api';
@@ -55,37 +55,10 @@ async function deleteClient(id: string): Promise<void> {
 }
 
 export function useClients(page: number = 1, limit: number = 10, search: string = '') {
-  const queryClient = useQueryClient();
-
   const clientsQuery = useQuery({
     queryKey: ['clients', page, limit, search],
     queryFn: () => fetchClients(page, limit, search),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: createClient,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: updateClient,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: deleteClient,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-    },
+    placeholderData: keepPreviousData,
   });
 
   return {
@@ -97,11 +70,22 @@ export function useClients(page: number = 1, limit: number = 10, search: string 
     loadFailed: clientsQuery.isLoadingError,
     isFetching: clientsQuery.isFetching,
     refetch: clientsQuery.refetch,
+  };
+}
+
+export function useClientActions() {
+  const queryClient = useQueryClient();
+  const onSuccess = () => {
+    for (const key of ['clients', 'dashboard', 'debts', 'sales']) queryClient.invalidateQueries({ queryKey: [key] });
+  };
+  const createMutation = useMutation({ mutationFn: createClient, onSuccess });
+  const updateMutation = useMutation({ mutationFn: updateClient, onSuccess });
+  const deleteMutation = useMutation({ mutationFn: deleteClient, onSuccess });
+
+  return {
     createClient: createMutation.mutateAsync,
-    isCreating: createMutation.isPending,
     updateClient: updateMutation.mutateAsync,
-    isUpdating: updateMutation.isPending,
     deleteClient: deleteMutation.mutateAsync,
-    isDeleting: deleteMutation.isPending,
+    isSaving: createMutation.isPending || updateMutation.isPending,
   };
 }

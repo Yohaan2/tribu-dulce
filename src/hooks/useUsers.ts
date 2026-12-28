@@ -53,5 +53,5 @@ export function useUsers() {
       queryClient.invalidateQueries({ queryKey: ['seller-chart'] });
     },
   });
-  return { users: users.data || [], isLoading: users.isLoading, error: users.error, create: create.mutateAsync, update: update.mutateAsync, remove: remove.mutateAsync };
+  return { users: users.data || [], isLoading: users.isLoading, loadFailed: users.isLoadingError, isFetching: users.isFetching, refetch: users.refetch, create: create.mutateAsync, update: update.mutateAsync, remove: remove.mutateAsync };
 }
