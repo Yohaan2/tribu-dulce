@@ -1,18 +1,12 @@
 import type { NextConfig } from "next";
-import withPWAInit from "next-pwa";
 
-const withPWA = withPWAInit({
-  dest: "public",
-  disable: process.env.NODE_ENV === "development",
-  register: true,
-  skipWaiting: true,
-});
+// Se fija una sola vez por compilación y queda escrita en el código del navegador y del servidor
+process.env.APP_VERSION ??= Date.now().toString(36);
 
 const nextConfig: NextConfig = {
   output: 'standalone',
   serverExternalPackages: ['typeorm'],
-  turbopack: {},
+  env: { APP_VERSION: process.env.APP_VERSION },
 };
 
-export default withPWA(nextConfig);
-
+export default nextConfig;

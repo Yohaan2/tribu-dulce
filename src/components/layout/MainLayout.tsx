@@ -9,6 +9,7 @@ import { Header } from './Header';
 import { Breadcrumbs } from './Breadcrumbs';
 import { Container } from './Container';
 import { BottomNavigation } from './BottomNavigation';
+import { PwaStatus } from '@/components/pwa/PwaStatus';
 import { LoadError } from '@/components/ui/load-error';
 import { cn } from '@/lib/utils';
 
@@ -49,6 +50,7 @@ export function MainLayout({ children, title }: MainLayoutProps) {
 
       {/* Sidebar Móvil (Deslizante con Overlay) */}
       <div
+        inert={!isMobileOpen}
         className={cn(
           'fixed inset-0 z-40 flex md:hidden transition-opacity duration-300',
           isMobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
@@ -73,6 +75,7 @@ export function MainLayout({ children, title }: MainLayoutProps) {
 
       {/* Area de Contenido Principal */}
       <div className="flex flex-1 flex-col overflow-hidden">
+        <PwaStatus />
         {/* Header superior */}
         <Header onMenuToggle={() => setMobileState({ pathname, open: true })} title={title} />
 

@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { useState, useEffect } from 'react';
+import { useCaptureInstallPrompt } from '@/components/pwa/InstallButton';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -11,13 +12,18 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
+            // Sin conexión, fallar con un mensaje en vez de quedarse esperando
+            networkMode: 'always',
             refetchOnWindowFocus: false,
             retry: 1,
             staleTime: 5 * 60 * 1000, // 5 minutos
           },
+          mutations: { networkMode: 'always' },
         },
       })
   );
+
+  useCaptureInstallPrompt();
 
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
   const identity = useAuthStore((state) => state.user ? `${state.user.id}:${state.user.role}` : undefined);

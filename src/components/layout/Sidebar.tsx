@@ -18,6 +18,8 @@ import {
   ClipboardClock,
   TrendingUp
 } from 'lucide-react';
+import { InstallButton } from '@/components/pwa/InstallButton';
+import { ROLE_LABELS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import Image from 'next/image';
@@ -64,8 +66,10 @@ export function Sidebar({ className }: SidebarProps) {
     >
       {/* Botón de Colapso */}
       <button
+        type="button"
+        aria-label={isCollapsed ? 'Expandir menú' : 'Contraer menú'}
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="absolute -right-3 top-6 hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-50 md:flex"
+        className="absolute -right-3 top-6 hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition-colors hover:bg-slate-50 md:flex"
       >
         {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
       </button>
@@ -85,24 +89,26 @@ export function Sidebar({ className }: SidebarProps) {
       {/* Perfil del Usuario en Sidebar */}
       {!isCollapsed && user && (
         <div className="mx-4 my-2 rounded-xl bg-slate-50 p-3 border border-slate-100">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Sesión como</p>
+          <p className="text-xs font-semibold text-slate-600">Sesión como</p>
           <p className="text-sm font-bold text-slate-800 truncate">{user.name}</p>
           <span className="mt-1 inline-flex items-center rounded-full bg-primary/5 px-2 py-0.5 text-xs font-semibold text-primary border border-primary/10">
-            {user.role === 'EMPLOYEE' ? 'Vendedor' : user.role}
+            {ROLE_LABELS[user.role]}
           </span>
         </div>
       )}
 
       {/* Navegación */}
-      <nav className="flex-1 space-y-1 px-3 py-4">
+      <nav aria-label="Principal" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {menuItems.map((item) => {
           const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={isCollapsed ? item.name : undefined}
               className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 group',
+                'flex items-center min-h-11 gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 group',
                 isActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -112,7 +118,7 @@ export function Sidebar({ className }: SidebarProps) {
                 size={20}
                 className={cn(
                   'transition-colors',
-                  isActive ? 'text-primary' : 'text-slate-400 group-hover:text-slate-600'
+                  isActive ? 'text-primary' : 'text-slate-600 group-hover:text-slate-600'
                 )}
               />
               {!isCollapsed && <span>{item.name}</span>}
@@ -123,14 +129,17 @@ export function Sidebar({ className }: SidebarProps) {
 
       {/* Pie del Sidebar / Cerrar Sesión */}
       <div className="border-t border-slate-100 p-4">
+        {!isCollapsed && <InstallButton className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50" />}
         <button
+          type="button"
+          aria-label="Cerrar sesión"
           onClick={logout}
           className={cn(
-            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors'
+            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium min-h-11 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors'
           )}
         >
-          <LogOut size={20} className="text-slate-400 group-hover:text-rose-600" />
-          {!isCollapsed && <span>Cerrar Sesión</span>}
+          <LogOut size={20} className="text-slate-600" />
+          {!isCollapsed && <span>Cerrar sesión</span>}
         </button>
       </div>
     </aside>
