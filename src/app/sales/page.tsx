@@ -162,7 +162,7 @@ export default function SalesPage() {
                 <span className="text-xs font-bold text-slate-600">{formatCurrencyBs(usdToBs(totalUsd, rate))}</span>
               </p>
             </div>
-            <Button onClick={() => { setError(''); setReviewing(true); }} disabled={items.length === 0} className="px-6">Revisar</Button>
+            <Button onClick={() => { setError(''); setReviewing(true); }} disabled={items.length === 0} className="min-w-28">Revisar</Button>
           </div>
         </div>
       </div>

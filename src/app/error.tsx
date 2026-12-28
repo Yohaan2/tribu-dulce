@@ -11,7 +11,7 @@ export default function ErrorPage({ error }: { error: unknown }) {
 
   // Se recarga en vez de reintentar: la causa más común es una app abierta desde antes de una actualización
   return (
-    <MessageScreen title="Algo falló en esta pantalla" action={<Button onClick={() => window.location.reload()} className="px-6">Recargar</Button>}>
+    <MessageScreen title="Algo falló en esta pantalla" action={<Button onClick={() => window.location.reload()} className="min-w-36">Recargar</Button>}>
       Tus datos están a salvo. Si tenías una venta a medias, sigue guardada en este teléfono.
     </MessageScreen>
   );

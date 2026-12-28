@@ -1,24 +1,23 @@
-'use client';
-
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCurrencyUsd } from '@/lib/utils';
 
-/** Se carga con next/dynamic: recharts pesa más de 100 KB y solo se usa en el dashboard. */
-export default function SalesBarChart({ data }: { data: Array<{ day: string; amount: number }> }) {
+const shortUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 });
+
+/** Una barra por día con su importe encima. Está hecha con CSS: son siete barras y una librería pesaba más de 100 KB. */
+export function SalesBarChart({ data }: { data: Array<{ day: string; amount: number }> }) {
+  const max = Math.max(...data.map(({ amount }) => amount), 1);
+
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-        <XAxis dataKey="day" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-        <Tooltip
-          contentStyle={{ background: '#0f172a', borderRadius: '12px', border: 'none' }}
-          labelStyle={{ color: '#f8fafc', fontWeight: 'bold' }}
-          itemStyle={{ color: '#f6e2e0' }}
-          formatter={(value) => [formatCurrencyUsd(Number(value)), 'Vendido']}
-        />
-        <Bar dataKey="amount" fill="#64241c" radius={[6, 6, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <ul className="flex h-full gap-2">
+      {data.map(({ day, amount }, index) => (
+        <li key={index} title={formatCurrencyUsd(amount)} className="flex min-w-0 flex-1 flex-col text-center text-xs text-slate-700">
+          <div className="flex min-h-0 flex-1 flex-col justify-end border-b border-slate-300">
+            <span className="mb-1 font-bold tabular-nums">{shortUsd.format(amount)}</span>
+            {/* El 90 % deja sitio al importe sobre la barra más alta */}
+            <div className="shrink-0 rounded-t-md bg-primary" style={{ height: `${(amount / max) * 90}%` }} />
+          </div>
+          <span className="mt-2 capitalize">{day}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

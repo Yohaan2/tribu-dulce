@@ -17,12 +17,7 @@ import { useSellers } from '@/hooks/useUsers';
 import { useAuthStore } from '@/stores/auth.store';
 import { useState } from 'react';
 import { formatCurrencyUsd } from '@/lib/utils';
-import dynamic from 'next/dynamic';
-
-const SalesBarChart = dynamic(() => import('@/components/charts/sales-bar-chart'), {
-  ssr: false,
-  loading: () => <div className="h-full animate-pulse rounded-xl bg-slate-50" />,
-});
+import { SalesBarChart } from '@/components/charts/sales-bar-chart';
 
 function getCurrentWeekRange() {
   const today = new Date();

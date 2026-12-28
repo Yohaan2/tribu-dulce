@@ -46,7 +46,7 @@ export function MainLayout({ children, title }: MainLayoutProps) {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background-alt text-foreground font-sans">
       {/* Sidebar de Escritorio */}
-      <Sidebar className="hidden md:flex" />
+      <Sidebar className="hidden border-r md:flex" />
 
       {/* Sidebar Móvil (Deslizante con Overlay) */}
       <div
@@ -69,7 +69,7 @@ export function MainLayout({ children, title }: MainLayoutProps) {
             isMobileOpen ? 'translate-x-0' : '-translate-x-full'
           )}
         >
-          <Sidebar className="h-full w-full border-r-0" />
+          <Sidebar className="flex h-full min-w-full" />
         </div>
       </div>
 
