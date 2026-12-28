@@ -10,3 +10,4 @@ Dockerfile
 nginx/
 *.md
 backups/
+certbot/

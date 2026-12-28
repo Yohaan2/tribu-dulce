@@ -42,3 +42,6 @@ next-env.d.ts
 
 # respaldos de la base de datos (contienen datos de clientes)
 /backups/
+
+# certificados y claves TLS del VPS
+/certbot/

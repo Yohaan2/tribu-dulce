@@ -33,10 +33,17 @@ Los tests necesitan un PostgreSQL local y trabajan en bases aparte (`tribu_test_
 
 ## Producción
 
+Cada push o merge a `main` que pasa el CI se despliega solo en el VPS (`.github/workflows/ci.yml` y `scripts/deploy.sh`): respalda la base, aplica las migraciones, cambia la app y comprueba que la web sirve ese commit. Las imágenes se compilan en GitHub.
+
+- Secretos del repositorio: `VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_PATH`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`.
+- Para volver atrás: `git revert` y push a `main`. Las migraciones no se deshacen solas.
+
+A mano, en el VPS:
+
 ```bash
-./backup.sh                      # copia antes de actualizar
-docker compose up -d --build     # aplica las migraciones y arranca la app
-./backup.sh --verificar          # restaura la última copia en una base temporal
+./backup.sh                                  # copia antes de actualizar
+docker compose up -d --build app nginx       # aplica las migraciones y arranca la app
+./backup.sh --verificar                      # restaura la última copia en una base temporal
 ```
 
 - Respaldo diario con cron: `30 2 * * * /ruta/al/proyecto/backup.sh`

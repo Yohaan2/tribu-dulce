@@ -15,6 +15,8 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# El deploy pasa el commit; sin él, next.config.ts usa la fecha
+ARG APP_VERSION
 RUN npm run build
 
 # ============================================================

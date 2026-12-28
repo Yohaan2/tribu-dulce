@@ -36,3 +36,73 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
           TZ: America/Caracas
       - run: npm run build
+
+  # Solo al llegar algo a main (push directo o merge) y si «verificar» pasó
+  desplegar:
+    needs: verificar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/yohaan2/tribu-dulce
+      SHA: ${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Se compila aquí porque el VPS tiene poca memoria
+      - name: Compilar y publicar las imágenes
+        run: |
+          docker build --target builder --build-arg APP_VERSION="$SHA" -t "$IMAGE-migrate:$SHA" .
+          docker build --target runner --build-arg APP_VERSION="$SHA" -t "$IMAGE-app:$SHA" .
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push -q "$IMAGE-migrate:$SHA"
+          docker push -q "$IMAGE-app:$SHA"
+
+      - name: Preparar SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/vps_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port ${VPS_PORT:-22}
+            IdentityFile ~/.ssh/vps_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Desplegar en el VPS
+        env:
+          VPS_PATH: ${{ secrets.VPS_PATH }}
+        run: |
+          ssh vps "set -e; cd '$VPS_PATH'; git fetch -q origin main; git checkout -q -B main '$SHA'" < /dev/null
+          echo "$GH_TOKEN" | ssh vps "bash '$VPS_PATH/scripts/deploy.sh' '$IMAGE' '$SHA' '$GITHUB_ACTOR'"
+
+      - name: Comprobar que la web sirve la versión nueva
+        run: |
+          for _ in $(seq 30); do
+            if curl -fsS -m 10 https://tribu-dulce.shop/api/version | grep -qF "$SHA"; then
+              echo "En línea: $SHA"
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "::error::La web no responde con la versión $SHA"
+          exit 1
