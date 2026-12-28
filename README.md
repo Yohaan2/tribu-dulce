@@ -25,11 +25,11 @@ Variables en `.env`:
 ```bash
 npm run lint
 npx tsc --noEmit
-npm test        # necesita PostgreSQL local; crea y borra bases "tribu_test_*"
+TEST_DATABASE_URL=postgresql://usuario:clave@localhost:5432/postgres npm test
 npm run build
 ```
 
-`TEST_DATABASE_URL` indica el servidor para los tests. Solo se aceptan servidores locales.
+Los tests necesitan un PostgreSQL local y trabajan en bases aparte (`tribu_test_*`), nunca en la de la app.
 
 ## Producción
 

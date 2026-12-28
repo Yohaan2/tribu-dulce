@@ -41,6 +41,36 @@ Auditoría del 26/12/2026 sobre el commit `8a9209b`. No se modificó código, ba
 
 ---
 
+## Estado: implementado en la rama `mejoras/plan-completo`
+
+Las cinco fases están en código. El resto de este documento es la auditoría original, con las cifras y líneas de antes de los cambios.
+
+| Métrica (local, móvil, caché vacía) | Antes | Ahora | Meta |
+|---|---|---|---|
+| Rendimiento `/login` · `/dashboard` · `/sales` | 91 · 80 · 81 | 98 · 87 · 87 | 95 · 90 · 90 |
+| Bloqueo del hilo (TBT), mismas pantallas | 386 · 808 · 802 ms | 165 · 457 · 487 ms | 200 · 300 · 300 ms |
+| Accesibilidad, mismas pantallas | 92 · 86 · 83 | 100 · 100 · 100 | 95 |
+| JS inicial (gzip) `/login` · `/sales` · `/dashboard` | 205 · 231 · 333 KB | 159 · 176 · 170 KB | 150 · 180 · 200 KB |
+| Lint | 117 errores, 113 avisos | 0 | 0 errores |
+| `npm audit` en producción | con avisos críticos | 0 | 0 críticos o altos |
+| Tests | ninguno | 34 | dinero y permisos |
+
+Con 20.000 ventas ficticias, los índices bajan el dashboard de 1.960 a 20 ms y Clientes de 758 a 6 ms.
+
+**No alcanzan la meta:** rendimiento y TBT de `/dashboard` y `/sales`, y el JS de `/login`. Lo que queda es sobre todo React y Next.
+
+**Cambios respecto al plan:**
+
+- 2.1: la página sin conexión es `public/offline.html`, sin dependencias de la app, en vez de una ruta de Next.
+- 2.2: no se usa `deploymentId`. Con dos compilaciones seguidas, la app abierta avisó y siguió navegando sin él.
+- 1.5: se retiró `recharts`. El gráfico son siete barras hechas con CSS.
+- 5.2: también se retiró `tailwind-merge`.
+- 0.1: por ahora no hay copia fuera del VPS, por decisión tuya.
+
+**Falta verificar fuera de este equipo:** imagen Docker, respaldo en el VPS, túnel SSH de DBeaver, puerto 5432 desde internet, teléfono Android real, TalkBack y la vista previa en WhatsApp.
+
+---
+
 ## B. Métricas actuales y metas
 
 Medido en local: Lighthouse móvil, mediana de 3 corridas, caché vacía.
