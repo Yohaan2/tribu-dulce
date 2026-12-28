@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface DialogProps {
   title: string;
@@ -9,13 +10,15 @@ interface DialogProps {
   children: React.ReactNode;
   /** Zona fija al pie, para los botones. */
   footer?: React.ReactNode;
+  /** Para tablas y otros contenidos anchos. */
+  wide?: boolean;
 }
 
 /**
  * Ventana modal. Se abre al montarse.
  * Usa <dialog>, que ya resuelve foco, tecla Escape, botón Atrás de Android y lectores de pantalla.
  */
-export function Dialog({ title, onClose, children, footer }: DialogProps) {
+export function Dialog({ title, onClose, children, footer, wide = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -39,7 +42,7 @@ export function Dialog({ title, onClose, children, footer }: DialogProps) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="mx-auto mt-auto mb-0 w-full max-w-md rounded-t-3xl bg-white p-0 text-foreground shadow-2xl backdrop:bg-slate-900/50 sm:my-auto sm:rounded-3xl"
+      className={cn('mx-auto mt-auto mb-0 w-full rounded-t-3xl bg-white p-0 text-foreground shadow-2xl backdrop:bg-slate-900/50 sm:my-auto sm:rounded-3xl', wide ? 'max-w-2xl' : 'max-w-md')}
     >
       <div className="flex max-h-[90dvh] flex-col">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 py-3 pr-3 pl-5">
