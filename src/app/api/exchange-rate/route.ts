@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { ExchangeRateService } from '@/services/exchange-rate.service';
 import { withAuth, withRole } from '@/lib/auth/withAuth';
 
@@ -6,13 +7,8 @@ export const GET = withAuth(async () => {
   try {
     const latestRate = await ExchangeRateService.getLatest();
     return NextResponse.json({ success: true, data: latestRate });
-  } catch (error: any) {
-    console.error('[src/app/api/exchange-rate/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener tasa de cambio' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener tasa de cambio');
   }
 });
 
@@ -30,12 +26,7 @@ export const POST = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Req
 
     const newRate = await ExchangeRateService.create(Number(rate), source || 'Manual');
     return NextResponse.json({ success: true, data: newRate }, { status: 201 });
-  } catch (error: any) {
-    console.error('[src/app/api/exchange-rate/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al registrar tasa de cambio' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al registrar tasa de cambio');
   }
 }));

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { PredictionsService } from '@/services/predictions.service';
 import { AuditService } from '@/services/audit.service';
 import { CreatePredictionItemSchema } from '@/schemas/prediction.schema';
@@ -8,12 +9,8 @@ export const GET = withAuth(withRole('ADMIN', 'SUPERADMIN')(async () => {
   try {
     const activeSummary = await PredictionsService.getActiveSummary();
     return NextResponse.json({ success: true, data: activeSummary });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/route.ts GET] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener la previsión activa' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener la previsión activa');
   }
 }));
 
@@ -48,11 +45,7 @@ export const POST = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Aut
     // Retornamos el resumen actualizado
     const activeSummary = await PredictionsService.getActiveSummary();
     return NextResponse.json({ success: true, data: activeSummary }, { status: 201 });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/route.ts POST] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al actualizar previsión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al actualizar previsión');
   }
 }));

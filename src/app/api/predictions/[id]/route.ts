@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { PredictionsService } from '@/services/predictions.service';
 import { withAuth, withRole } from '@/lib/auth/withAuth';
 
-export const GET = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Request, context: any) => {
+interface RouteParams {
+  params: Promise<{ id: string }>;
+}
+
+export const GET = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Request, { params }: RouteParams) => {
   try {
-    const params = await context.params;
-    const { id } = params;
+    const { id } = await params;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'ID de previsión requerido' }, { status: 400 });
@@ -17,11 +21,7 @@ export const GET = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Requ
     }
 
     return NextResponse.json({ success: true, data: summary });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/[id]/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener la previsión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener la previsión');
   }
 }));

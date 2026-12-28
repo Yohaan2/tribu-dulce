@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { withAuth, AuthenticatedRequest, setSessionCookie } from '@/lib/auth/withAuth';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { generateToken } from '@/lib/auth/jwt';
@@ -39,11 +40,7 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
     const response = NextResponse.json({ success: true, data: { user, token } });
     setSessionCookie(response, token);
     return response;
-  } catch (error: any) {
-    console.error('[src/app/api/auth/me/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener usuario actual' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener usuario actual');
   }
 });

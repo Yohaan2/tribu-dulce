@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { ProductsService } from '@/services/products.service';
 import { AuditService } from '@/services/audit.service';
 import { UpdateProductSchema } from '@/schemas/product.schema';
@@ -35,13 +36,8 @@ export const PATCH = withAuth(async (request: AuthenticatedRequest, { params }: 
     }
 
     return NextResponse.json({ success: true, data: updatedProduct });
-  } catch (error: any) {
-    console.error('[src/app/api/products/[id]/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al actualizar producto' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al actualizar producto');
   }
 });
 
@@ -62,12 +58,7 @@ export const DELETE = withAuth(async (request: AuthenticatedRequest, { params }:
     }
 
     return NextResponse.json({ success: true, message: 'Producto eliminado correctamente' });
-  } catch (error: any) {
-    console.error('[src/app/api/products/[id]/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al eliminar producto' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al eliminar producto');
   }
 });

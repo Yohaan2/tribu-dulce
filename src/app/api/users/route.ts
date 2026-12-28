@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { withAuth, withRole, AuthenticatedRequest } from '@/lib/auth/withAuth';
 import { UsersService } from '@/services/users.service';
 import { CreateUserSchema } from '@/schemas/user.schema';
@@ -19,6 +20,6 @@ export const POST = withAuth(withRole('SUPERADMIN')(async (req: AuthenticatedReq
     await AuditService.record({ user_id: req.user!.id, action: 'USER_CREATED', entity_type: 'user', entity_id: user.id, details: { role: user.role } });
     return NextResponse.json({ success: true, data: user }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 409 });
+    return errorResponse(error, 'No se pudo guardar el usuario');
   }
 }));

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { comparePassword } from '@/lib/auth/password';
 import { generateToken } from '@/lib/auth/jwt';
@@ -143,11 +144,7 @@ export async function POST(request: Request) {
 
     return response;
 
-  } catch (error: any) {
-    console.error('[src/app/api/auth/login/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al iniciar sesión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al iniciar sesión');
   }
 }

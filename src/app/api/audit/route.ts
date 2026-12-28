@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { AuditService } from '@/services/audit.service';
 import { withAuth, withRole, AuthenticatedRequest } from '@/lib/auth/withAuth';
 
@@ -26,12 +27,8 @@ export const GET = withAuth(
         data,
         pagination: { page, limit, total, totalPages },
       });
-    } catch (error: any) {
-      console.error('[src/app/api/audit/route.ts] status: 500, error:', error);
-      return NextResponse.json(
-        { success: false, error: error.message || 'Error al obtener auditoría' },
-        { status: 500 }
-      );
+    } catch (error) {
+    return errorResponse(error, 'Error al obtener auditoría');
     }
   })
 );

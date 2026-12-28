@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { withAuth, withRole, AuthenticatedRequest } from '@/lib/auth/withAuth';
 import { UsersService } from '@/services/users.service';
 import { UpdateUserSchema } from '@/schemas/user.schema';
@@ -16,7 +17,7 @@ export const PATCH = withAuth(withRole('SUPERADMIN')(async (req: AuthenticatedRe
     await AuditService.record({ user_id: req.user!.id, action: 'USER_UPDATED', entity_type: 'user', entity_id: id, details: { fields: Object.keys(parsed.data).filter((key) => key !== 'password') } });
     return NextResponse.json({ success: true, data: user });
   } catch (error) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 409 });
+    return errorResponse(error, 'No se pudo guardar el usuario');
   }
 }));
 
@@ -28,6 +29,6 @@ export const DELETE = withAuth(withRole('SUPERADMIN')(async (req: AuthenticatedR
     await AuditService.record({ user_id: req.user!.id, action: 'USER_REMOVED', entity_type: 'user', entity_id: id });
     return NextResponse.json({ success: true, data: user });
   } catch (error) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 409 });
+    return errorResponse(error, 'No se pudo guardar el usuario');
   }
 }));
