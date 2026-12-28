@@ -18,7 +18,7 @@ export function LoadError({ what, onRetry, isRetrying = false }: LoadErrorProps)
         type="button"
         onClick={() => onRetry()}
         disabled={isRetrying}
-        className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-[#5C2320] px-5 text-sm font-bold text-white disabled:opacity-60"
+        className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white disabled:opacity-60"
       >
         <RefreshCw size={16} className={isRetrying ? 'animate-spin' : ''} aria-hidden />
         {isRetrying ? 'Reintentando...' : 'Reintentar'}

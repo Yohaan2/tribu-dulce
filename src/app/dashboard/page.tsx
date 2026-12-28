@@ -52,7 +52,7 @@ export default function DashboardPage() {
   const money = (value?: number) => (value === undefined ? '—' : formatCurrencyUsd(value));
 
   return (
-    <MainLayout title="Dashboard General">
+    <MainLayout title="Dashboard">
       <div className="space-y-6">
         
         {/* Fila superior: Bienvenida y Acción principal */}
@@ -61,7 +61,7 @@ export default function DashboardPage() {
             <h2 className="text-2xl font-black text-slate-800 tracking-tight">
               ¡Hola de nuevo!
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-600">
               Aquí está el resumen del flujo de ventas y cuentas por cobrar.
             </p>
           </div>
@@ -90,7 +90,7 @@ export default function DashboardPage() {
           {/* Card 1: Ventas Hoy */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+              <span className="text-xs font-medium text-slate-600 uppercase tracking-wider">
                 Ventas Hoy
               </span>
               <div className="flex items-center justify-center rounded-xl bg-pink-50 text-pink-600">
@@ -108,7 +108,7 @@ export default function DashboardPage() {
           {/* Card 2: Ventas Semana */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+              <span className="text-xs font-medium text-slate-600 uppercase tracking-wider">
                 Ventas Semana
               </span>
               <div className="flex items-center justify-center rounded-xl bg-violet-50 text-violet-600">
@@ -119,7 +119,7 @@ export default function DashboardPage() {
               <h3 className="text-lg font-black text-slate-800">
                 {money(stats?.weekSales)}
               </h3>
-              <p className="mt-1 text-[10px] text-slate-400 font-semibold">
+              <p className="mt-1 text-xs text-slate-600 font-semibold">
                 {getCurrentWeekRange()}
               </p>
             </div>
@@ -128,7 +128,7 @@ export default function DashboardPage() {
           {/* Card 3: Ventas Mes */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+              <span className="text-xs font-medium text-slate-600 uppercase tracking-wider">
                 Ventas Mes
               </span>
               <div className="flex items-center justify-center rounded-xl bg-sky-50 text-sky-600">
@@ -139,7 +139,7 @@ export default function DashboardPage() {
               <h3 className="text-lg font-black text-slate-800">
                 {money(stats?.monthSales)}
               </h3>
-              <p className="mt-1 text-[10px] text-slate-400 font-semibold">
+              <p className="mt-1 text-xs text-slate-600 font-semibold">
                 Últimos 30 días corridos
               </p>
             </div>
@@ -148,18 +148,18 @@ export default function DashboardPage() {
           {/* Card 4: Pendiente por Cobrar */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm border-l-4 border-l-amber-500">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+              <span className="text-xs font-medium text-slate-600 uppercase tracking-wider">
                 Pendiente por Cobrar
               </span>
-              <div className="flex items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <div className="flex items-center justify-center rounded-xl bg-amber-50 text-amber-700">
                 <Coins size={16} />
               </div>
             </div>
             <div className="mt-4">
-              <h3 className="text-lg font-black text-amber-600">
+              <h3 className="text-lg font-black text-amber-700">
                 {money(stats?.pendingAmount)}
               </h3>
-              <p className="mt-1 text-[10px] text-slate-400 font-semibold">
+              <p className="mt-1 text-xs text-slate-600 font-semibold">
                 Suma de deudas activas
               </p>
             </div>
@@ -172,7 +172,7 @@ export default function DashboardPage() {
           {/* Gráfico Semanal (Col-span 2) */}
           <div className="lg:col-span-2 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
             <h3 className="text-base font-bold text-slate-800">Flujo Semanal de Ventas (USD)</h3>
-            <p className="text-xs text-slate-400 mb-4">Ingresos por ventas de los últimos 7 días</p>
+            <p className="text-xs text-slate-600 mb-4">Ingresos por ventas de los últimos 7 días</p>
             
             <div className="h-72 w-full">
               <SalesBarChart data={stats?.weeklyChartData ?? []} />
@@ -183,7 +183,7 @@ export default function DashboardPage() {
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm flex flex-col justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-800">Top Clientes</h3>
-              <p className="text-xs text-slate-400 mb-4">Clientes con mayor volumen acumulado</p>
+              <p className="text-xs text-slate-600 mb-4">Clientes con mayor volumen acumulado</p>
 
               <div className="divide-y divide-slate-100">
                 {stats?.topClients.map((client, idx) => (
@@ -196,7 +196,7 @@ export default function DashboardPage() {
                         <p className="text-sm font-bold text-slate-700 leading-tight">
                           {client.client_name}
                         </p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-xs text-slate-600">
                           {client.sales_count} {client.sales_count === 1 ? 'venta' : 'ventas'}
                         </p>
                       </div>
@@ -220,7 +220,7 @@ export default function DashboardPage() {
         </div>
         {(role === 'ADMIN' || role === 'SUPERADMIN') && <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div><h3 className="font-bold text-slate-800">Ventas por vendedor</h3><p className="text-xs text-slate-500">Total vendido en USD durante los últimos siete días.</p></div>
+            <div><h3 className="font-bold text-slate-800">Ventas por vendedor</h3><p className="text-xs text-slate-600">Total vendido en USD durante los últimos siete días.</p></div>
             <select aria-label="Seleccionar vendedor" value={sellerId} onChange={(event) => setSellerId(event.target.value)} className="rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-700">
               <option value="">Selecciona un vendedor</option>
               {sellers.data?.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}{seller.deleted_at ? ' (baja)' : ''}</option>)}

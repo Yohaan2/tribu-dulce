@@ -68,7 +68,7 @@ export default function Pagination({
             return (
               <span
                 key={`ellipsis-${index}`}
-                className="flex h-10 w-8 items-center justify-center text-sm font-semibold text-stone-400 select-none"
+                className="flex h-10 w-8 items-center justify-center text-sm font-semibold text-stone-500 select-none"
               >
                 {page}
               </span>

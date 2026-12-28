@@ -64,9 +64,9 @@ export default function DateInput({
   };
 
   const monthYearLabel = useMemo(() => {
-    const raw = viewDate.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+    const raw = new Date(viewYear, viewMonth, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
     return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [viewDate]);
+  }, [viewYear, viewMonth]);
 
   const formattedInputValue = useMemo(() => {
     if (!selectedDate) return '';
@@ -154,15 +154,15 @@ export default function DateInput({
             flex w-full items-center justify-between rounded-lg border
             min-h-11 bg-white py-2 px-3 text-sm text-stone-800
             outline-none transition-all
-            ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60'}
+            ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-primary/60 focus:ring-1 focus:ring-primary/60'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
             shadow-[0_2px_8px_rgba(0,0,0,0.01)]
           `}
         >
-          <span className={formattedInputValue ? 'text-stone-800 font-medium' : 'text-stone-400'}>
+          <span className={formattedInputValue ? 'text-stone-800 font-medium' : 'text-stone-500'}>
             {formattedInputValue || placeholder}
           </span>
-          <CalendarIcon size={18} className="text-stone-400" />
+          <CalendarIcon size={18} className="text-stone-500" />
         </button>
 
         {isOpen && !disabled && (
@@ -218,7 +218,7 @@ export default function DateInput({
                             ? 'bg-[#581C1C] text-white font-bold shadow-md ring-4 ring-[#581C1C]/20'
                             : cell.isCurrentMonth
                             ? 'text-[#201515] hover:bg-stone-100'
-                            : 'text-stone-300 hover:text-stone-400'
+                            : 'text-stone-300 hover:text-stone-500'
                         }
                       `}
                     >

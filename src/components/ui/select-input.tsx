@@ -116,17 +116,17 @@ export default function SelectInput({
             flex w-full items-center justify-between rounded-lg border
             min-h-11 bg-white py-2 px-3 text-sm text-stone-800
             outline-none transition-all
-            ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60'}
+            ${error ? 'border-rose-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500' : 'border-stone-200 focus:border-primary/60 focus:ring-1 focus:ring-primary/60'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
             shadow-[0_2px_8px_rgba(0,0,0,0.01)]
           `}
         >
-          <span className={selectedOption ? 'text-stone-800' : 'text-stone-400'}>
+          <span className={selectedOption ? 'text-stone-800' : 'text-stone-500'}>
             {selectedOption?.label || placeholder}
           </span>
           <ChevronDown
             size={18}
-            className={`text-stone-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            className={`text-stone-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
           />
         </button>
 
@@ -137,7 +137,7 @@ export default function SelectInput({
             {onSearch && (
               <div className="px-2 pt-2 pb-1 border-b border-stone-100">
                 <div className="relative flex items-center">
-                  <Search size={14} className="absolute left-2.5 text-stone-400 pointer-events-none" />
+                  <Search size={14} className="absolute left-2.5 text-stone-500 pointer-events-none" />
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -145,11 +145,11 @@ export default function SelectInput({
                     onChange={handleSearchChange}
                     placeholder="Buscar cliente..."
                     aria-label="Buscar cliente"
-                    className="w-full rounded-lg border border-stone-200 bg-stone-50 min-h-11 pl-8 pr-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:border-[#541919]/60 focus:ring-1 focus:ring-[#541919]/60 transition-all"
+                    className="w-full rounded-lg border border-stone-200 bg-stone-50 min-h-11 pl-8 pr-3 text-sm text-stone-800 placeholder-stone-500 outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/60 transition-all"
                     onClick={(e) => e.stopPropagation()}
                   />
                   {isSearching && (
-                    <div className="absolute right-2.5 h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#541919]/30 border-t-[#541919]" />
+                    <div className="absolute right-2.5 h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
                   )}
                 </div>
               </div>
@@ -157,7 +157,7 @@ export default function SelectInput({
 
             <div className="max-h-52 overflow-y-auto py-1">
               {options.length === 0 ? (
-                <p className="px-3 py-4 text-center text-xs text-stone-400">
+                <p className="px-3 py-4 text-center text-xs text-stone-500">
                   {isSearching ? 'Buscando...' : searchQuery ? 'Sin resultados para tu búsqueda.' : emptyMessage}
                 </p>
               ) : (
@@ -168,12 +168,12 @@ export default function SelectInput({
                     onClick={() => handleSelect(option.value)}
                     className={`
                       flex min-h-11 w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors
-                      ${value === option.value ? 'bg-[#541919]/5 text-[#541919] font-bold' : 'text-stone-700 hover:bg-stone-50'}
+                      ${value === option.value ? 'bg-primary/5 text-primary font-bold' : 'text-stone-700 hover:bg-stone-50'}
                     `}
                   >
                     <span>{option.label}</span>
                     {value === option.value && (
-                      <Check size={16} className="text-[#541919]" />
+                      <Check size={16} className="text-primary" />
                     )}
                   </button>
                 ))

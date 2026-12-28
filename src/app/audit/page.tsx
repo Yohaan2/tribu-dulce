@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { useAudit } from '@/hooks/useAudit';
+import { LoadError } from '@/components/ui/load-error';
 import Pagination from '@/components/ui/pagination';
 import DateInput from '@/components/ui/date-input';
 import { ClipboardList, User, Clock, ChevronDown, ChevronUp, Filter, X, Calendar } from 'lucide-react';
@@ -22,7 +23,7 @@ export default function AuditPage() {
   const [showFilters, setShowFilters] = useState(false);
 
   const limit = 100;
-  const { logs, total, totalPages, isLoading, error } = useAudit(
+  const { logs, total, totalPages, isLoading, loadFailed, isFetching, refetch } = useAudit(
     currentPage,
     limit,
     startDate || undefined,
@@ -123,16 +124,14 @@ export default function AuditPage() {
         </div>
 
         {isLoading ? (
-          <div className="flex h-60 items-center justify-center text-sm text-slate-400">
+          <div className="flex h-60 items-center justify-center text-sm text-slate-600">
             Cargando registro de auditoría...
           </div>
-        ) : error ? (
-          <div className="rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold text-rose-700">
-            {error.message}
-          </div>
+        ) : loadFailed ? (
+          <LoadError what="la auditoría" onRetry={refetch} isRetrying={isFetching} />
         ) : logs.length === 0 ? (
-          <div className="flex h-60 flex-col items-center justify-center text-slate-400 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-            <ClipboardList size={40} className="mb-2 stroke-[1.5] text-slate-300" />
+          <div className="flex h-60 flex-col items-center justify-center text-slate-600 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+            <ClipboardList size={40} className="mb-2 stroke-[1.5] text-slate-400" />
             <p className="text-sm">
               {hasActiveFilters
                 ? 'No se encontraron registros de auditoría para las fechas seleccionadas.'
@@ -140,9 +139,9 @@ export default function AuditPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500">
+              <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Usuario</th>
                   <th className="px-4 py-3 font-semibold">Acción</th>
@@ -165,7 +164,7 @@ export default function AuditPage() {
                       <tr className="hover:bg-slate-50/50">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <User size={14} className="text-slate-400" />
+                            <User size={14} className="text-slate-600" />
                             <span className="font-medium text-slate-700">{log.user_name}</span>
                           </div>
                         </td>
@@ -175,7 +174,7 @@ export default function AuditPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-2 text-slate-500">
+                          <div className="flex items-center gap-2 text-slate-600">
                             <Clock size={14} />
                             <span>{log.formatted_datetime}</span>
                           </div>
@@ -185,7 +184,7 @@ export default function AuditPage() {
                             <button
                               type="button"
                               onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
-                              className="flex w-full items-center gap-2 text-left text-slate-500 transition-colors hover:text-slate-800"
+                              className="flex w-full items-center gap-2 text-left text-slate-600 transition-colors hover:text-slate-800"
                               aria-expanded={isExpanded}
                               aria-controls={`audit-details-${log.id}`}
                               title={isExpanded ? 'Ocultar detalle' : 'Mostrar detalle completo'}
@@ -194,7 +193,7 @@ export default function AuditPage() {
                               <span className="truncate font-mono text-xs">{summary}</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400">N/A</span>
+                            <span className="text-slate-600">N/A</span>
                           )}
                         </td>
                       </tr>

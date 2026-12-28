@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarDays, Loader2, Minus, Plus, User } from 'lucide-react';
+import { CalendarDays, Loader2, User } from 'lucide-react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
+import { ChoiceGroup } from '@/components/ui/choice-group';
 import DateInput from '@/components/ui/date-input';
 import { Dialog } from '@/components/ui/dialog';
 import { FormError } from '@/components/ui/form-error';
 import { LoadError } from '@/components/ui/load-error';
+import { QuantityControl } from '@/components/ui/quantity-control';
 import SelectInput from '@/components/ui/select-input';
 import { toast } from '@/components/ui/toaster';
 import { useClients } from '@/hooks/useClients';
@@ -15,35 +17,10 @@ import { useExchangeRate } from '@/hooks/useExchangeRate';
 import { useProducts } from '@/hooks/useProducts';
 import { useCreateSale } from '@/hooks/useSales';
 import { nextAttempt } from '@/lib/attempt';
+import { SALE_STATUS_OPTIONS } from '@/lib/sale-status';
 import { formatCurrencyBs, formatCurrencyUsd, usdToBs } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSalesStore } from '@/stores/sales.store';
-import { SaleStatus } from '@/types';
-
-const STATUS_OPTIONS: Array<{ value: SaleStatus; label: string }> = [
-  { value: 'PAID', label: 'Pagado' },
-  { value: 'PENDING', label: 'Pendiente' },
-  { value: 'PARTIAL', label: 'Abono' },
-];
-
-function QuantityControl({ name, quantity, onChange }: { name: string; quantity: number; onChange: (quantity: number) => void }) {
-  const button = 'flex h-11 w-11 items-center justify-center rounded-xl active:scale-95 transition-transform';
-  return (
-    <div className="flex shrink-0 items-center">
-      {quantity > 0 && (
-        <>
-          <button type="button" onClick={() => onChange(quantity - 1)} aria-label={`Quitar uno de ${name}`} className={`${button} border border-slate-300 bg-white text-slate-700`}>
-            <Minus size={18} aria-hidden />
-          </button>
-          <span className="w-10 text-center text-base font-black tabular-nums">{quantity}</span>
-        </>
-      )}
-      <button type="button" onClick={() => onChange(quantity + 1)} aria-label={`Agregar ${name}`} className={`${button} bg-primary text-white`}>
-        <Plus size={18} aria-hidden />
-      </button>
-    </div>
-  );
-}
 
 export default function SalesPage() {
   const isSeller = useAuthStore((state) => state.user?.role === 'EMPLOYEE');
@@ -227,17 +204,7 @@ export default function SalesPage() {
               {items.length === 0 && <li className="py-4 text-center text-sm text-slate-600">No quedan productos en la venta.</li>}
             </ul>
 
-            <fieldset>
-              <legend className="mb-2 text-sm font-bold text-slate-800">¿Cómo queda el pago?</legend>
-              <div className="grid grid-cols-3 gap-2">
-                {STATUS_OPTIONS.map(({ value, label }) => (
-                  <label key={value} className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-700 has-checked:border-primary has-checked:bg-primary has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
-                    <input type="radio" name="status" value={value} checked={status === value} onChange={() => update({ status: value })} className="sr-only" />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <ChoiceGroup legend="¿Cómo queda el pago?" options={SALE_STATUS_OPTIONS} value={status} onChange={(value) => update({ status: value })} />
 
             {status === 'PARTIAL' && (
               <div className="space-y-2 rounded-xl bg-slate-50 p-4">

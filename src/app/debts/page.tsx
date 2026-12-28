@@ -60,7 +60,7 @@ export default function DebtsPage() {
     <MainLayout title="Cuentas por cobrar">
       <div className="space-y-5">
         <div className="relative">
-          <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-500" aria-hidden />
+          <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-600" aria-hidden />
           <input
             type="search"
             aria-label="Buscar cliente"
@@ -101,7 +101,7 @@ export default function DebtsPage() {
           <LoadError what="las deudas" onRetry={refetch} isRetrying={isFetching} />
         ) : clientDebts.length === 0 ? (
           <div className="flex flex-col items-center rounded-3xl border border-slate-100 bg-white p-12 text-center">
-            <CircleDollarSign size={44} className="mb-2 text-slate-400" aria-hidden />
+            <CircleDollarSign size={44} className="mb-2 text-slate-600" aria-hidden />
             {debts.length === 0 ? (
               <>
                 <p className="text-sm font-bold text-slate-800">¡Todo al día!</p>
@@ -152,7 +152,7 @@ export default function DebtsPage() {
                     <span className="block text-sm font-black text-slate-800">{formatCurrencyUsd(debt.owedUsd)}</span>
                     <span className="block text-xs text-slate-600">{formatCurrencyBs(usdToBs(debt.owedUsd, rate))}</span>
                   </span>
-                  <ChevronRight size={16} className="shrink-0 text-slate-500" aria-hidden />
+                  <ChevronRight size={16} className="shrink-0 text-slate-600" aria-hidden />
                 </button>
               </li>
             ))}
