@@ -14,7 +14,7 @@ export function getClientUser(): UserProfile | null {
   if (!userStr) return null;
   try {
     return JSON.parse(userStr) as UserProfile;
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -40,7 +40,7 @@ export function isTokenExpired(token: string): boolean {
     const exp = decoded.exp;
     if (!exp) return false;
     return Date.now() >= exp * 1000;
-  } catch (error) {
+  } catch {
     return true;
   }
 }

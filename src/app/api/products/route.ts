@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { ProductsService } from '@/services/products.service';
 import { AuditService } from '@/services/audit.service';
 import { CreateProductSchema } from '@/schemas/product.schema';
@@ -8,13 +9,8 @@ export const GET = withAuth(async () => {
   try {
     const products = await ProductsService.getAll();
     return NextResponse.json({ success: true, data: products });
-  } catch (error: any) {
-    console.error('[src/app/api/products/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener productos' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener productos');
   }
 });
 
@@ -44,12 +40,7 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
     }
 
     return NextResponse.json({ success: true, data: newProduct }, { status: 201 });
-  } catch (error: any) {
-    console.error('[src/app/api/products/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al crear producto' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al crear producto');
   }
 });

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Providers from "@/app/providers";
+import { THEME_COLOR } from "@/lib/brand";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -9,74 +10,35 @@ const inter = Inter({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#d87c88",
+  themeColor: THEME_COLOR,
 };
+
+const title = 'Tribu Dulce - Gestión de Ventas';
+const description = 'Gestión de ventas y cuentas por cobrar';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://tribu-dulce.shop'),
-  manifest: '/manifest.webmanifest',
-  title: "Tribu Dulce - Gestión de Ventas",
-  description: "Sistema de gestión de ventas y cuentas por cobrar",
-    keywords: [
-    'nextjs',
-    'react',
-    'saas',
-    'dashboard',
-    'software',
-  ],
+  title,
+  description,
   applicationName: 'Tribu Dulce',
-    authors: [
-    {
-      name: 'Tribu Dulce',
-      url: 'https://tribu-dulce.shop',
-    },
-  ],
-  creator: 'Tribu Dulce',
-  publisher: 'Tribu Dulce',
-  category: 'Technology',
+  // Herramienta interna: no debe aparecer en buscadores
+  robots: { index: false, follow: false },
   openGraph: {
     title: 'Tribu Dulce',
-    description:
-      'Sistema de gestión de ventas y cuentas por cobrar',
-    url: 'https://tribu-dulce.shop',
+    description,
+    url: '/',
     siteName: 'Tribu Dulce',
-    locale: 'es_ES',
+    locale: 'es_VE',
     type: 'website',
-
-    images: [
-      {
-        url: '/tribu-logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'Tribu Dulce',
-      },
-    ],
+    images: [{ url: '/share.png', width: 1200, height: 630, alt: 'Tribu Dulce' }],
   },
   icons: {
     icon: [
-      {
-        url: '/favicon.ico',
-      },
-      {
-        url: '/icon-32x32.png',
-        sizes: '32x32',
-        type: 'image/png',
-      },
-      {
-        url: '/icon-16x16.png',
-        sizes: '16x16',
-        type: 'image/png',
-      },
+      { url: '/favicon.ico' },
+      { url: '/icon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-16x16.png', sizes: '16x16', type: 'image/png' },
     ],
-
-    shortcut: ['/favicon.ico'],
-    apple: [
-      {
-        url: '/icon-192x192.png',
-        sizes: '192x192',
-        type: 'image/png',
-      },
-    ],
+    apple: [{ url: '/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
   },
 };
 

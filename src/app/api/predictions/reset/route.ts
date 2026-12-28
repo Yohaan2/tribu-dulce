@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { PredictionsService } from '@/services/predictions.service';
 import { AuditService } from '@/services/audit.service';
 import { ResetPredictionSchema } from '@/schemas/prediction.schema';
@@ -29,11 +30,7 @@ export const POST = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Aut
     }
 
     return NextResponse.json({ success: true, data: archived });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/reset/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al reiniciar la previsión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al reiniciar la previsión');
   }
 }));

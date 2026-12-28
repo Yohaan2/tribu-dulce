@@ -4,6 +4,7 @@ import {
   PredictionSummary,
   PredictionItemComparison,
   PredictionHistoryItem,
+  Sale,
 } from '@/types';
 import { CreatePredictionItemInput, UpdatePredictionItemInput } from '@/schemas/prediction.schema';
 
@@ -11,7 +12,7 @@ export class PredictionsService {
   /**
    * Helper to calculate item comparisons and totals given a prediction and its sales
    */
-  private static calculateSummary(prediction: Prediction, sales: any[]): PredictionSummary {
+  private static calculateSummary(prediction: Prediction, sales: Sale[]): PredictionSummary {
     let totalEstQty = 0;
     let totalSoldQty = 0;
     let totalEstSales = 0;

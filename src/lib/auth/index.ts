@@ -1,120 +1,49 @@
 import { UserProfile } from '@/types';
-import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 import { getClientToken, getClientUser, setClientAuth, clearClientAuth, isTokenExpired } from './client';
 
-export interface AuthUserResponse {
-  user: UserProfile;
-  token?: string;
-}
+/**
+ * Usuario de la sesión actual, o null si no hay sesión.
+ * Lanza un error si no se puede saber (sin red y sin datos guardados), para no confundirlo con "sin sesión".
+ */
+export async function getCurrentUser(): Promise<UserProfile | null> {
+  const stored = getClientToken();
+  const token = stored && !isTokenExpired(stored) ? stored : null;
 
-export interface AuthProvider {
-  getCurrentUser(): Promise<UserProfile | null>;
-  logout(): Promise<void>;
-  getProviderName(): 'supabase' | 'postgres';
-}
+  try {
+    // Sin token guardado, el servidor usa la cookie de sesión
+    const res = await fetch('/api/auth/me', {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
 
-class SupabaseAuthProvider implements AuthProvider {
-  getProviderName(): 'supabase' | 'postgres' {
-    return 'supabase';
-  }
-
-  async getCurrentUser(): Promise<UserProfile | null> {
-    const supabase = createSupabaseClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (session?.user) {
-      const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .single();
-
-      if (!profileError && profileData) {
-        return {
-          id: session.user.id,
-          name: profileData.name || session.user.email?.split('@')[0] || 'Usuario',
-          role: profileData.role || 'EMPLOYEE',
-          created_at: profileData.created_at || session.user.created_at,
-        };
-      }
-    }
-    return null;
-  }
-
-  async logout(): Promise<void> {
-    const supabase = createSupabaseClient();
-    await supabase.auth.signOut();
-  }
-}
-
-class PostgresAuthProvider implements AuthProvider {
-  getProviderName(): 'supabase' | 'postgres' {
-    return 'postgres';
-  }
-
-  async getCurrentUser(): Promise<UserProfile | null> {
-    const token = getClientToken();
-    const cachedUser = getClientUser();
-
-    if (!token || isTokenExpired(token)) {
+    if (res.status === 401) {
       clearClientAuth();
       return null;
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    try {
-      // Intentar validar contra el endpoint /api/auth/me para estar seguros
-      const res = await fetch('/api/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (res.ok) {
-        const { data } = await res.json();
-        if (data?.user) {
-          setClientAuth(data.token || token, data.user);
-          return data.user;
-        }
-      } else if (res.status === 401) {
-        clearClientAuth();
-        return null;
-      }
-    } catch (error) {
-      console.error('Error verificando sesión postgres:', error);
-    }
-
-    // Fallback al cache del cliente si falló la red pero el token no está expirado
-    return cachedUser;
-  }
-
-  async logout(): Promise<void> {
-    const token = getClientToken();
-    clearClientAuth();
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-    } catch (error) {
-      console.error('Error al llamar logout endpoint:', error);
-    }
+    const { data } = await res.json();
+    setClientAuth(data.token, data.user);
+    return data.user;
+  } catch (error) {
+    const cachedUser = getStoredUser();
+    if (cachedUser) return cachedUser;
+    throw error;
   }
 }
 
-export function getAuthProvider(provider?: string): AuthProvider {
-  const normalizedProvider = provider?.toLowerCase() || 'postgres';
-
-  switch (normalizedProvider) {
-    case 'supabase':
-      return new SupabaseAuthProvider();
-    case 'postgres':
-    case 'postgresql':
-    default:
-      return new PostgresAuthProvider();
-  }
+/** Usuario guardado con un token vigente: permite pintar la app antes de que el servidor confirme la sesión. */
+export function getStoredUser(): UserProfile | null {
+  const token = getClientToken();
+  return token && !isTokenExpired(token) ? getClientUser() : null;
 }
 
-const activeProvider = process.env.NEXT_PUBLIC_DATABASE_PROVIDER || process.env.DATABASE_PROVIDER;
-export const authProvider = getAuthProvider(activeProvider);
+/** Cierra la sesión en el servidor y luego en el teléfono. Si el servidor no responde, no cierra nada. */
+export async function logout(): Promise<void> {
+  const token = getClientToken();
+  const res = await fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  clearClientAuth();
+}

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { comparePassword } from '@/lib/auth/password';
 import { generateToken } from '@/lib/auth/jwt';
+import { setSessionCookie } from '@/lib/auth/withAuth';
 import { AuditService } from '@/services/audit.service';
 
 // Almacén básico en memoria para rate limiting
@@ -45,8 +47,8 @@ function resetRateLimit(ip: string) {
 }
 
 export async function POST(request: Request) {
-  // Obtener IP del cliente para el rate limiter
-  const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  // X-Real-IP la fija Nginx; X-Forwarded-For lo puede inventar el cliente para saltarse el límite
+  const ip = request.headers.get('x-real-ip') || 'local';
 
   // Validar rate limiting
   const rateLimit = checkRateLimit(ip);
@@ -67,18 +69,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const provider = process.env.DATABASE_PROVIDER?.toLowerCase() || 'postgres';
-    if (provider === 'supabase') {
-      return NextResponse.json(
-        { success: false, error: 'Auth native endpoint not supported when using Supabase provider.' },
-        { status: 400 }
-      );
-    }
-
     const body = await request.json();
     const { email, password } = body;
 
-    if (!email || !password) {
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
       return NextResponse.json(
         { success: false, error: 'Email y contraseña son requeridos.' },
         { status: 400 }
@@ -146,21 +140,11 @@ export async function POST(request: Request) {
       },
     }, { status: 200 });
 
-    response.cookies.set('auth_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 60 * 60,
-    });
+    setSessionCookie(response, token);
 
     return response;
 
-  } catch (error: any) {
-    console.error('[src/app/api/auth/login/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al iniciar sesión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al iniciar sesión');
   }
 }

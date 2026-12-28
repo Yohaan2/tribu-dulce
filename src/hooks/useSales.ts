@@ -1,13 +1,31 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Sale } from '@/types';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { DailySales, Sale } from '@/types';
 import { CreateSaleInput } from '@/schemas/sale.schema';
-import { authFetch } from '@/lib/api';
+import { authFetch, getJson } from '@/lib/api';
 
-async function fetchSales(): Promise<Sale[]> {
-  const res = await authFetch('/api/sales');
-  const json = await res.json();
+const PAGE_SIZE = 30;
+
+export interface SalesHistoryFilter {
+  search: string;
+  status?: 'pending' | 'paid';
+  /** Fecha ISO desde la que se muestran ventas */
+  from?: string;
+}
+
+interface SalesPage {
+  data: Sale[];
+  pagination: { page: number; total: number; totalPages: number };
+}
+
+async function fetchSalesPage({ search, status, from }: SalesHistoryFilter, page: number): Promise<SalesPage> {
+  const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+  if (search.trim()) params.set('search', search.trim());
+  if (status) params.set('status', status);
+  if (from) params.set('from', from);
+
+  const json = await (await authFetch(`/api/sales?${params}`)).json();
   if (!json.success) throw new Error(json.error);
-  return json.data;
+  return json;
 }
 
 async function createSale(input: CreateSaleInput): Promise<Sale> {
@@ -70,56 +88,51 @@ export function useAssignSale() {
   return { assignSale: mutation.mutateAsync, isAssigning: mutation.isPending, assigningSaleId: mutation.variables?.saleId };
 }
 
-export function useSales() {
+/** Registrar ventas sin descargar el historial. */
+export function useCreateSale() {
   const queryClient = useQueryClient();
-
-  const salesQuery = useQuery({
-    queryKey: ['sales'],
-    queryFn: fetchSales,
-  });
-
-  const createMutation = useMutation({
+  const mutation = useMutation({
     mutationFn: createSale,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
-      queryClient.invalidateQueries({ queryKey: ['predictions', 'active'] });
+      for (const queryKey of [['sales'], ['dashboard'], ['debts'], ['clients'], ['predictions', 'active']]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
+  return { createSale: mutation.mutateAsync, isCreating: mutation.isPending };
+}
 
-  const updateSaleMutation = useMutation({
-    mutationFn: updateSale,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
-      queryClient.invalidateQueries({ queryKey: ['predictions', 'active'] });
-    },
+/** Historial por páginas: el servidor busca y filtra. */
+export function useSalesHistory(filter: SalesHistoryFilter) {
+  const query = useInfiniteQuery({
+    queryKey: ['sales', 'history', filter],
+    queryFn: ({ pageParam }) => fetchSalesPage(filter, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: ({ pagination }) => (pagination.page < pagination.totalPages ? pagination.page + 1 : undefined),
+    placeholderData: keepPreviousData,
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteSale,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
-      queryClient.invalidateQueries({ queryKey: ['predictions', 'active'] });
-      queryClient.invalidateQueries({ queryKey: ['predictions', 'history'] });
-    },
-  });
+  // Una venta nueva desplaza las páginas y podría repetir la última de la anterior
+  const sales = [...new Map(query.data?.pages.flatMap((page) => page.data).map((sale) => [sale.id, sale])).values()];
+  return { ...query, sales, total: query.data?.pages[0].pagination.total ?? 0 };
+}
 
-  return {
-    sales: salesQuery.data || [],
-    isLoading: salesQuery.isLoading,
-    error: salesQuery.error,
-    createSale: createMutation.mutateAsync,
-    isCreating: createMutation.isPending,
-    updateSaleStatus: updateSaleMutation.mutateAsync,
-    isUpdatingStatus: updateSaleMutation.isPending,
-    updateSale: updateSaleMutation.mutateAsync,
-    isUpdatingSale: updateSaleMutation.isPending,
-    deleteSale: deleteMutation.mutateAsync,
-    isDeletingSale: deleteMutation.isPending,
+/** Totales por día de un mes con formato AAAA-MM. */
+export function useSalesCalendar(month: string) {
+  return useQuery({
+    queryKey: ['sales', 'calendar', month],
+    queryFn: () => getJson<DailySales[]>(`/api/sales/calendar?month=${month}`),
+  });
+}
+
+export function useSaleActions() {
+  const queryClient = useQueryClient();
+  const onSuccess = () => {
+    for (const key of ['sales', 'dashboard', 'debts', 'clients', 'predictions']) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
   };
+  const updateMutation = useMutation({ mutationFn: updateSale, onSuccess });
+  const deleteMutation = useMutation({ mutationFn: deleteSale, onSuccess });
+  return { updateSale: updateMutation.mutateAsync, isUpdating: updateMutation.isPending, deleteSale: deleteMutation.mutateAsync };
 }

@@ -39,6 +39,9 @@ export function useExchangeRate() {
     exchangeRate: exchangeRateQuery.data,
     isLoading: exchangeRateQuery.isLoading,
     error: exchangeRateQuery.error,
+    loadFailed: exchangeRateQuery.isLoadingError,
+    isFetching: exchangeRateQuery.isFetching,
+    refetch: exchangeRateQuery.refetch,
     updateExchangeRate: updateMutation.mutateAsync,
     isUpdating: updateMutation.isPending,
   };

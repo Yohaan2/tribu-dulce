@@ -60,7 +60,6 @@ export function useProducts() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['predictions', 'active'] });
-      queryClient.invalidateQueries({ queryKey: ['debts'] });
     },
   });
 
@@ -75,6 +74,9 @@ export function useProducts() {
     products: productsQuery.data || [],
     isLoading: productsQuery.isLoading,
     error: productsQuery.error,
+    loadFailed: productsQuery.isLoadingError,
+    isFetching: productsQuery.isFetching,
+    refetch: productsQuery.refetch,
     createProduct: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
     updateProduct: updateMutation.mutateAsync,

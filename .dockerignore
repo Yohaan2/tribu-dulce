@@ -9,3 +9,5 @@ docker-compose*.yml
 Dockerfile
 nginx/
 *.md
+backups/
+certbot/

@@ -41,7 +41,7 @@ async function deletePredictionItem(itemId: string): Promise<PredictionSummary> 
   return json.data;
 }
 
-async function resetPrediction(notes?: string): Promise<any> {
+async function resetPrediction(notes?: string): Promise<void> {
   const res = await authFetch('/api/predictions/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -49,7 +49,6 @@ async function resetPrediction(notes?: string): Promise<any> {
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.error);
-  return json.data;
 }
 
 async function fetchPredictionHistory(): Promise<PredictionHistoryItem[]> {
@@ -119,10 +118,14 @@ export function usePredictions() {
     isLoading: activeQuery.isLoading,
     error: activeQuery.error,
     refetchActive: activeQuery.refetch,
+    activeFailed: activeQuery.isLoadingError,
+    isActiveFetching: activeQuery.isFetching,
     
     history: historyQuery.data || [],
     isHistoryLoading: historyQuery.isLoading,
     refetchHistory: historyQuery.refetch,
+    historyFailed: historyQuery.isLoadingError,
+    isHistoryFetching: historyQuery.isFetching,
 
     addPredictionItem: addMutation.mutateAsync,
     isAdding: addMutation.isPending,

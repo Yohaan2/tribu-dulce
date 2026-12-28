@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { ClientsService } from '@/services/clients.service';
 import { AuditService } from '@/services/audit.service';
 import { CreateClientSchema } from '@/schemas/client.schema';
@@ -7,18 +8,12 @@ import { AuthenticatedRequest, withAuth } from '@/lib/auth/withAuth';
 export const GET = withAuth(async (request: AuthenticatedRequest) => {
   try {
     const { searchParams } = new URL(request.url);
-    const name = searchParams.get('name');
     const search = searchParams.get('search')?.trim();
-
-    if (name) {
-      const client = await ClientsService.getByName(name);
-      return NextResponse.json({ success: true, data: client });
-    }
 
     const parsedPage = parseInt(searchParams.get('page') || '1', 10);
     const parsedLimit = parseInt(searchParams.get('limit') || '10', 10);
     const page = Number.isNaN(parsedPage) ? 1 : Math.max(1, parsedPage);
-    const limit = Number.isNaN(parsedLimit) ? 10 : Math.max(1, parsedLimit);
+    const limit = Number.isNaN(parsedLimit) ? 10 : Math.min(100, Math.max(1, parsedLimit));
 
     const { data, total } = await ClientsService.getClients(page, limit, search);
     const totalPages = Math.ceil(total / limit);
@@ -28,13 +23,8 @@ export const GET = withAuth(async (request: AuthenticatedRequest) => {
       data,
       pagination: { page, limit, total, totalPages },
     });
-  } catch (error: any) {
-    console.error('[src/app/api/clients/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener clientes' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener clientes');
   }
 });
 
@@ -65,13 +55,8 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
     }
 
     return NextResponse.json({ success: true, data: newClient }, { status: 201 });
-  } catch (error: any) {
-    console.error('[src/app/api/clients/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al crear cliente' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al crear cliente');
   }
 });
 

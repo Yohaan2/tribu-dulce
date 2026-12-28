@@ -47,7 +47,8 @@ export function useAudit(
     total: logsQuery.data?.total || 0,
     totalPages: logsQuery.data?.totalPages || 0,
     isLoading: logsQuery.isLoading,
-    error: logsQuery.error,
+    loadFailed: logsQuery.isLoadingError,
+    isFetching: logsQuery.isFetching,
     refetch: logsQuery.refetch,
   };
 }

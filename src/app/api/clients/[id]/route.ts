@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { ClientsService } from '@/services/clients.service';
 import { AuditService } from '@/services/audit.service';
 import { UpdateClientSchema } from '@/schemas/client.schema';
@@ -13,13 +14,8 @@ export const GET = withAuth(async (request: AuthenticatedRequest, { params }: Ro
     const { id } = await params;
     const client = await ClientsService.getById(id);
     return NextResponse.json({ success: true, data: client });
-  } catch (error: any) {
-    console.error('[src/app/api/clients/[id]/route.ts] status: 404, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Cliente no encontrado' },
-      { status: 404 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Cliente no encontrado');
   }
 });
 
@@ -50,13 +46,8 @@ export const PATCH = withAuth(async (request: AuthenticatedRequest, { params }: 
     }
 
     return NextResponse.json({ success: true, data: updatedClient });
-  } catch (error: any) {
-    console.error('[src/app/api/clients/[id]/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al actualizar cliente' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al actualizar cliente');
   }
 });
 
@@ -77,12 +68,7 @@ export const DELETE = withAuth(async (request: AuthenticatedRequest, { params }:
     }
 
     return NextResponse.json({ success: true, message: 'Cliente eliminado correctamente' });
-  } catch (error: any) {
-    console.error('[src/app/api/clients/[id]/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al eliminar cliente' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al eliminar cliente');
   }
 });

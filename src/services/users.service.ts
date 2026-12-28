@@ -1,3 +1,4 @@
+import { AppError } from '@/lib/errors';
 import { getDataSource, ProfileEntity } from '@/lib/db/postgres';
 import { IsNull } from 'typeorm';
 import { hashPassword } from '@/lib/auth/password';
@@ -38,7 +39,7 @@ export class UsersService {
   static async create(input: z.infer<typeof CreateUserSchema>) {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProfileEntity);
-    if (await repo.findOne({ where: { email: input.email } })) throw new Error('El correo ya está registrado');
+    if (await repo.findOne({ where: { email: input.email } })) throw new AppError('El correo ya está registrado', 409);
     const profile = await repo.save(repo.create({
       name: input.name, email: input.email, role: input.role,
       password_hash: await hashPassword(input.password), is_active: true,
@@ -50,9 +51,9 @@ export class UsersService {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProfileEntity);
     const profile = await repo.findOne({ where: { id } });
-    if (!profile || profile.deleted_at || profile.role === 'SUPERADMIN') throw new Error('Usuario no disponible');
+    if (!profile || profile.deleted_at || profile.role === 'SUPERADMIN') throw new AppError('Usuario no disponible', 404);
     if (input.email && input.email !== profile.email && await repo.findOne({ where: { email: input.email } })) {
-      throw new Error('El correo ya está registrado');
+      throw new AppError('El correo ya está registrado', 409);
     }
     if (input.name !== undefined) profile.name = input.name;
     if (input.email !== undefined) profile.email = input.email;
@@ -66,7 +67,7 @@ export class UsersService {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProfileEntity);
     const profile = await repo.findOne({ where: { id } });
-    if (!profile || profile.deleted_at || profile.role === 'SUPERADMIN') throw new Error('Usuario no disponible');
+    if (!profile || profile.deleted_at || profile.role === 'SUPERADMIN') throw new AppError('Usuario no disponible', 404);
     profile.is_active = false;
     profile.deleted_at = new Date();
     return this.format(await repo.save(profile));

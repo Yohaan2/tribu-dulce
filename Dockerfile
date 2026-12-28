@@ -13,11 +13,10 @@ RUN npm ci
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-ARG JWT_SECRET
-ENV JWT_SECRET=${JWT_SECRET}
-
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# El deploy pasa el commit; sin él, next.config.ts usa la fecha
+ARG APP_VERSION
 RUN npm run build
 
 # ============================================================

@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
 import { PredictionsService } from '@/services/predictions.service';
 import { AuditService } from '@/services/audit.service';
 import { UpdatePredictionItemSchema } from '@/schemas/prediction.schema';
 import { AuthenticatedRequest, withAuth, withRole } from '@/lib/auth/withAuth';
 
-export const PATCH = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: AuthenticatedRequest, context: any) => {
+interface RouteParams {
+  params: Promise<{ id: string }>;
+}
+
+export const PATCH = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: AuthenticatedRequest, { params }: RouteParams) => {
   try {
-    const params = await context.params;
-    const { id } = params;
+    const { id } = await params;
     const validation = UpdatePredictionItemSchema.safeParse(await request.json());
 
     if (!id) {
@@ -33,19 +37,14 @@ export const PATCH = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: Au
     }
     const updatedSummary = await PredictionsService.getActiveSummary();
     return NextResponse.json({ success: true, data: updatedSummary });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/items/[id]/route.ts PATCH] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al actualizar item de previsión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al actualizar item de previsión');
   }
 }));
 
-export const DELETE = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: AuthenticatedRequest, context: any) => {
+export const DELETE = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: AuthenticatedRequest, { params }: RouteParams) => {
   try {
-    const params = await context.params;
-    const { id } = params;
+    const { id } = await params;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'ID de item requerido' }, { status: 400 });
@@ -64,11 +63,7 @@ export const DELETE = withAuth(withRole('ADMIN', 'SUPERADMIN')(async (request: A
 
     const updatedSummary = await PredictionsService.getActiveSummary();
     return NextResponse.json({ success: true, data: updatedSummary });
-  } catch (error: any) {
-    console.error('[src/app/api/predictions/items/[id]/route.ts] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al eliminar item de previsión' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al eliminar item de previsión');
   }
 }));

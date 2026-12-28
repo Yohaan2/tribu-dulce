@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { SalesService } from '@/services/sales.service';
 import { AuditService } from '@/services/audit.service';
+import { errorResponse } from '@/lib/errors';
+import { UpdateSaleSchema } from '@/schemas/sale.schema';
 import { AuthenticatedRequest, withAuth } from '@/lib/auth/withAuth';
 
 interface RouteParams {
@@ -13,13 +15,8 @@ export const GET = withAuth(async (request: AuthenticatedRequest, { params }: Ro
     const sale = await SalesService.getById(id);
     if (request.user?.role === 'EMPLOYEE' && sale.created_by !== request.user.id) return NextResponse.json({ success: false, error: 'Acceso denegado' }, { status: 403 });
     return NextResponse.json({ success: true, data: sale });
-  } catch (error: any) {
-    console.error('[src/app/api/sales/[id]/route.ts] status: 404, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Venta no encontrada' },
-      { status: 404 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al obtener la venta');
   }
 });
 
@@ -39,12 +36,8 @@ export const DELETE = withAuth(async (request: AuthenticatedRequest, { params }:
     }
 
     return NextResponse.json({ success: true, data: null });
-  } catch (error: any) {
-    console.error('[src/app/api/sales/[id]/route.ts DELETE] status: 500, error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al eliminar venta' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al eliminar la venta');
   }
 });
 
@@ -53,23 +46,12 @@ export const PATCH = withAuth(async (request: AuthenticatedRequest, { params }: 
     const { id } = await params;
     const body = await request.json();
     if (request.user?.role === 'EMPLOYEE') return NextResponse.json({ success: false, error: 'Acceso denegado' }, { status: 403 });
-    const { status, items } = body;
-
-    if (status && !['PAID', 'PENDING', 'PARTIAL'].includes(status)) {
-      return NextResponse.json(
-        { success: false, error: 'Estado de venta inválido' },
-        { status: 400 }
-      );
+    const validation = UpdateSaleSchema.safeParse(body);
+    if (!validation.success) {
+      return NextResponse.json({ success: false, error: validation.error.issues[0].message }, { status: 400 });
     }
 
-    if (items && !Array.isArray(items)) {
-      return NextResponse.json(
-        { success: false, error: 'Lista de productos inválida' },
-        { status: 400 }
-      );
-    }
-
-    const updatedSale = await SalesService.updateSale(id, { status, items });
+    const updatedSale = await SalesService.updateSale(id, validation.data);
 
     if (request.user) {
       await AuditService.record({
@@ -82,12 +64,7 @@ export const PATCH = withAuth(async (request: AuthenticatedRequest, { params }: 
     }
 
     return NextResponse.json({ success: true, data: updatedSale });
-  } catch (error: any) {
-    console.error('[src/app/api/sales/[id]/route.ts] status: 500, error:', error);
-
-    return NextResponse.json(
-      { success: false, error: error.message || 'Error al actualizar venta' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error, 'Error al actualizar la venta');
   }
 });

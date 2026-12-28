@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tribu Dulce
 
-## Getting Started
+Gestión interna de ventas y cuentas por cobrar. PWA con Next.js, TypeORM y PostgreSQL.
 
-First, run the development server:
+## Desarrollo
 
 ```bash
+docker compose -f docker-compose.dev.yml up -d   # PostgreSQL local
+npm ci
+npm run migration:run
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Variables en `.env`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | Conexión a PostgreSQL (desarrollo y migraciones) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Base de datos en Docker |
+| `JWT_SECRET` | Firma de las sesiones. Obligatoria: sin ella Docker Compose no arranca |
+| `PAYMENT_DETAILS` | Opcional. Datos de pago que se añaden a los mensajes de cobro por WhatsApp |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Comprobaciones
 
-## Learn More
+```bash
+npm run lint
+npx tsc --noEmit
+TEST_DATABASE_URL=postgresql://usuario:clave@localhost:5432/postgres npm test
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+Los tests necesitan un PostgreSQL local y trabajan en bases aparte (`tribu_test_*`), nunca en la de la app.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Producción
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Cada push o merge a `main` que pasa el CI se despliega solo en el VPS (`.github/workflows/ci.yml` y `scripts/deploy.sh`): respalda la base, aplica las migraciones, cambia la app y comprueba que la web sirve ese commit. Las imágenes se compilan en GitHub.
 
-## Deploy on Vercel
+- Secretos del repositorio: `VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_PATH`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`.
+- Para volver atrás: `git revert` y push a `main`. Las migraciones no se deshacen solas.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A mano, en el VPS:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+./backup.sh                                  # copia antes de actualizar
+docker compose up -d --build app nginx       # aplica las migraciones y arranca la app
+./backup.sh --verificar                      # restaura la última copia en una base temporal
+```
+
+- Respaldo diario con cron: `30 2 * * * /ruta/al/proyecto/backup.sh`
+- PostgreSQL solo escucha en el propio servidor. Para DBeaver, usar un túnel SSH.
+- El service worker está en `public/sw.js`. Para retirarlo, seguir `scripts/sw-desactivar.js`.

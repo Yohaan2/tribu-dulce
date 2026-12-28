@@ -1,12 +1,14 @@
 import 'reflect-metadata';
-import { DataSource, Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn, ILike, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
-import { Client, Product, Sale, Payment, ExchangeRate, DashboardStats, SaleStatus, UserProfile, AuditLog, CreateAuditLogInput, Prediction, PredictionStatus, PredictionItem, PredictionHistoryItem } from '@/types';
+import { DataSource, Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn, ILike, In, Between, MoreThanOrEqual, LessThanOrEqual, QueryFailedError, type EntityManager, type FindOptionsWhere } from 'typeorm';
+import { Client, DailySales, Product, Sale, Payment, ExchangeRate, DashboardStats, SaleStatus, AuditLog, CreateAuditLogInput, Prediction, PredictionStatus, PredictionHistoryItem } from '@/types';
 import { CreateClientInput, UpdateClientInput } from '@/schemas/client.schema';
 import { CreateProductInput, UpdateProductInput } from '@/schemas/product.schema';
-import { CreateSaleInput } from '@/schemas/sale.schema';
-import { CreatePaymentInput } from '@/schemas/payment.schema';
+import { NewSale, UpdateSaleInput } from '@/schemas/sale.schema';
+import { CreateClientPaymentInput, CreatePaymentInput } from '@/schemas/payment.schema';
 import { CreatePredictionItemInput, UpdatePredictionItemInput } from '@/schemas/prediction.schema';
-import { DatabaseAdapter } from './interface';
+import { AppError } from '@/lib/errors';
+import { fromCents, roundMoney, toCents } from '@/lib/money';
+import { DatabaseAdapter, SalesFilter } from './interface';
 import type { UserRole } from '@/types';
 
 // =========================================================================
@@ -78,6 +80,9 @@ export class SaleEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Column({ type: 'uuid', nullable: true, select: false })
+  idempotency_key?: string | null;
+
   @Column({ name: 'client_id' })
   client_id!: string;
 
@@ -145,6 +150,9 @@ export class PaymentEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Column({ type: 'uuid', nullable: true, select: false })
+  idempotency_key?: string | null;
+
   @Column({ name: 'sale_id' })
   sale_id!: string;
 
@@ -199,7 +207,7 @@ export class AuditLogEntity {
   entity_id!: string;
 
   @Column({ type: 'jsonb', nullable: true })
-  details!: Record<string, any>;
+  details!: Record<string, unknown>;
 
   @Column({ type: 'timestamp with time zone', default: () => 'CURRENT_TIMESTAMP' })
   created_at!: Date;
@@ -269,21 +277,24 @@ export class PredictionItemEntity {
 // DATA SOURCE MANAGER
 // =========================================================================
 
-let AppDataSource: DataSource | null = null;
+let dataSourcePromise: Promise<DataSource> | null = null;
 
-export async function getDataSource(): Promise<DataSource> {
-  if (AppDataSource && AppDataSource.isInitialized) {
-    return AppDataSource;
-  }
+/** Conexión única: las peticiones que llegan a la vez comparten la misma inicialización. */
+export function getDataSource(): Promise<DataSource> {
+  dataSourcePromise ??= connect().catch((error) => {
+    dataSourcePromise = null;
+    throw error;
+  });
+  return dataSourcePromise;
+}
 
+async function connect(): Promise<DataSource> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL environment variable is not defined.');
   }
 
-  const sslEnabled = process.env.DATABASE_SSL === 'true';
-
-  AppDataSource = new DataSource({
+  return await new DataSource({
     type: 'postgres',
     url: databaseUrl,
     entities: [
@@ -303,14 +314,35 @@ export async function getDataSource(): Promise<DataSource> {
     extra: {
       ssl: false,
     },
-  });
-
-  await AppDataSource.initialize();
-  return AppDataSource;
+  }).initialize();
 }
 
 // Helper para mapear strings de tipo numeric a numbers de javascript
-const toNumber = (val: any): number => (val !== undefined && val !== null ? Number(val) : 0);
+const toNumber = (val: unknown): number => (val !== undefined && val !== null ? Number(val) : 0);
+
+/** El negocio opera en esta zona: un día empieza y termina a medianoche de aquí. */
+const TIME_ZONE = 'America/Caracas';
+
+/** Lo pagado de cada venta "s", para sumar deudas sin traer las ventas a memoria. */
+const PAID_BY_SALE = 'LEFT JOIN LATERAL (SELECT COALESCE(SUM(amount_usd), 0) AS usd FROM payments WHERE sale_id = s.id) paid ON true';
+
+/** Borra un registro; si otros dependen de él, lo explica en vez de fallar con un error de la base. */
+async function deleteUnused(remove: () => Promise<unknown>, inUseMessage: string) {
+  try {
+    await remove();
+  } catch (error) {
+    if (error instanceof QueryFailedError && error.driverError.code === '23503') throw new AppError(inUseMessage, 409);
+    throw error;
+  }
+}
+
+const mapPayment = (p: PaymentEntity): Payment => ({
+  id: p.id,
+  sale_id: p.sale_id,
+  amount_usd: toNumber(p.amount_usd),
+  amount_bs: toNumber(p.amount_bs),
+  created_at: p.created_at.toISOString(),
+});
 
 // =========================================================================
 // ADAPTER IMPLEMENTATION
@@ -325,13 +357,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const skip = page && limit ? (page - 1) * limit : undefined;
     const take = limit;
 
-    // Obtenemos clientes paginados con sales y sus payments
     const [clients, total] = await repo.findAndCount({
-      relations: {
-        sales: {
-          payments: true,
-        },
-      },
       where: search
         ? [
             { name: ILike(`%${search}%`) },
@@ -343,21 +369,25 @@ export class PostgresAdapter implements DatabaseAdapter {
       take,
     });
 
+    const stats: Array<{ client_id: string; purchased: string; debt: string | null }> = await ds.query(
+      `SELECT s.client_id, SUM(s.total_usd) AS purchased,
+              SUM(s.total_usd - paid.usd) FILTER (WHERE s.status IN ('PENDING', 'PARTIAL')) AS debt
+       FROM sales s ${PAID_BY_SALE}
+       WHERE s.client_id = ANY($1)
+       GROUP BY s.client_id`,
+      [clients.map((client) => client.id)]
+    );
+    const statsByClient = new Map(stats.map((row) => [row.client_id, row]));
+
     return {
       data: clients.map((c) => ({
         id: c.id,
         name: c.name,
         phone: c.phone || null,
         created_at: c.created_at.toISOString(),
-        sales: c.sales?.map((s) => ({
-          id: s.id,
-          total_usd: toNumber(s.total_usd),
-          status: s.status,
-          payments: s.payments?.map((p) => ({
-            amount_usd: toNumber(p.amount_usd),
-          })),
-        })),
-      })) as any[],
+        total_purchased: toNumber(statsByClient.get(c.id)?.purchased),
+        debt_pending: Math.max(0, toNumber(statsByClient.get(c.id)?.debt)),
+      })),
       total,
     };
   }
@@ -366,20 +396,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
     const client = await repo.findOne({ where: { id } });
-    if (!client) throw new Error('Cliente no encontrado');
-    return {
-      id: client.id,
-      name: client.name,
-      phone: client.phone || null,
-      created_at: client.created_at.toISOString(),
-    };
-  }
-
-  async getClientByName(name: string): Promise<Client> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(ClientEntity);
-    const client = await repo.findOne({ where: { name: ILike(`%${name}%`) } });
-    if (!client) throw new Error('Cliente no encontrado');
+    if (!client) throw new AppError('Cliente no encontrado', 404);
     return {
       id: client.id,
       name: client.name,
@@ -408,7 +425,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
     const client = await repo.findOne({ where: { id } });
-    if (!client) throw new Error('Cliente no encontrado');
+    if (!client) throw new AppError('Cliente no encontrado', 404);
     
     if (input.name !== undefined) client.name = input.name;
     if (input.phone !== undefined) client.phone = input.phone || '';
@@ -425,7 +442,7 @@ export class PostgresAdapter implements DatabaseAdapter {
   async deleteClient(id: string): Promise<void> {
     const ds = await getDataSource();
     const repo = ds.getRepository(ClientEntity);
-    await repo.delete(id);
+    await deleteUnused(() => repo.delete(id), 'No se puede eliminar: el cliente tiene ventas registradas.');
   }
 
   // --- PRODUCTOS ---
@@ -445,7 +462,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
     const product = await repo.findOne({ where: { id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
     return {
       id: product.id,
       name: product.name,
@@ -474,7 +491,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
     const product = await repo.findOne({ where: { id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
 
     if (input.name !== undefined) product.name = input.name;
     if (input.price_usd !== undefined) product.price_usd = input.price_usd;
@@ -491,40 +508,31 @@ export class PostgresAdapter implements DatabaseAdapter {
   async deleteProduct(id: string): Promise<void> {
     const ds = await getDataSource();
     const repo = ds.getRepository(ProductEntity);
-    await repo.delete(id);
+    await deleteUnused(() => repo.delete(id), 'No se puede eliminar: el producto está en ventas o previsiones.');
   }
 
   // --- VENTAS ---
-  private mapSaleEntity(s: SaleEntity, useCurrentProductPrices = false): Sale {
-    const items = s.items?.map((item) => {
-      const unitPrice = useCurrentProductPrices && item.product
-        ? toNumber(item.product.price_usd)
-        : toNumber(item.unit_price);
-
-      return {
-        id: item.id,
-        sale_id: item.sale_id,
-        product_id: item.product_id,
-        quantity: item.quantity,
-        unit_price: unitPrice,
-        subtotal: item.quantity * unitPrice,
-        product: item.product ? {
-          id: item.product.id,
-          name: item.product.name,
-          price_usd: toNumber(item.product.price_usd),
-          created_at: item.product.created_at.toISOString(),
-        } : undefined,
-      };
-    });
-
-    const currentTotalUsd = items?.reduce((sum, item) => sum + item.subtotal, 0);
+  // Los importes son siempre los guardados en la venta: una deuda no cambia si después sube el producto.
+  private mapSaleEntity(s: SaleEntity): Sale {
+    const items = s.items?.map((item) => ({
+      id: item.id,
+      sale_id: item.sale_id,
+      product_id: item.product_id,
+      quantity: item.quantity,
+      unit_price: toNumber(item.unit_price),
+      subtotal: toNumber(item.subtotal),
+      product: item.product ? {
+        id: item.product.id,
+        name: item.product.name,
+        price_usd: toNumber(item.product.price_usd),
+        created_at: item.product.created_at.toISOString(),
+      } : undefined,
+    }));
 
     return {
       id: s.id,
       client_id: s.client_id,
-      total_usd: useCurrentProductPrices && currentTotalUsd !== undefined
-        ? currentTotalUsd
-        : toNumber(s.total_usd),
+      total_usd: toNumber(s.total_usd),
       total_bs: toNumber(s.total_bs),
       status: s.status as SaleStatus,
       created_by: s.created_by || null,
@@ -536,13 +544,7 @@ export class PostgresAdapter implements DatabaseAdapter {
         created_at: s.client.created_at.toISOString(),
       } : undefined,
       items,
-      payments: s.payments?.map((p) => ({
-        id: p.id,
-        sale_id: p.sale_id,
-        amount_usd: toNumber(p.amount_usd),
-        amount_bs: toNumber(p.amount_bs),
-        created_at: p.created_at.toISOString(),
-      })),
+      payments: s.payments?.map(mapPayment),
       creator_profile: s.creator_profile ? {
         id: s.creator_profile.id,
         name: s.creator_profile.name,
@@ -552,21 +554,71 @@ export class PostgresAdapter implements DatabaseAdapter {
     };
   }
 
-  async getSales(sellerId?: string): Promise<Sale[]> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(SaleEntity);
+  async getSales({ sellerId, search, statuses, from, page, limit }: SalesFilter): Promise<{ data: Sale[]; total: number }> {
+    const repo = (await getDataSource()).getRepository(SaleEntity);
+    const query = repo.createQueryBuilder('sale').select('sale.id', 'id');
+
+    if (sellerId) query.andWhere('sale.created_by = :sellerId', { sellerId });
+    if (statuses) query.andWhere('sale.status IN (:...statuses)', { statuses });
+    if (from) query.andWhere('sale.created_at >= :from', { from });
+    if (search) {
+      query.andWhere(
+        `(EXISTS (SELECT 1 FROM clients c WHERE c.id = sale.client_id AND c.name ILIKE :term)
+          OR EXISTS (SELECT 1 FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = sale.id AND p.name ILIKE :term))`,
+        { term: `%${search.replace(/[\\%_]/g, '\\$&')}%` }
+      );
+    }
+
+    const total = await query.getCount();
+    const rows = await query
+      .orderBy('sale.created_at', 'DESC')
+      .addOrderBy('sale.id', 'DESC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    if (rows.length === 0) return { data: [], total };
+
     const list = await repo.find({
-      relations: {
-        client: true,
-        items: {
-          product: true,
-        },
-        creator_profile: true,
-      },
-      where: sellerId ? { created_by: sellerId } : undefined,
-      order: { created_at: 'DESC' },
+      where: { id: In(rows.map(({ id }) => id)) },
+      relations: { client: true, items: { product: true }, payments: true, creator_profile: true },
+      order: { created_at: 'DESC', id: 'DESC' },
     });
-    return list.map((s) => this.mapSaleEntity(s));
+    return { data: list.map((s) => this.mapSaleEntity(s)), total };
+  }
+
+  async getDailySales(month: string, sellerId?: string): Promise<DailySales[]> {
+    const ds = await getDataSource();
+    const monthSales = `
+      WITH month_sales AS (
+        SELECT id, total_usd, EXTRACT(DAY FROM created_at AT TIME ZONE $2)::int AS day
+        FROM sales
+        WHERE created_at >= $1::timestamp AT TIME ZONE $2
+          AND created_at < ($1::timestamp + INTERVAL '1 month') AT TIME ZONE $2
+          AND ($3::uuid IS NULL OR created_by = $3::uuid)
+      )`;
+    const params = [`${month}-01`, TIME_ZONE, sellerId ?? null];
+
+    const days: Array<{ day: number; count: number; total: string }> = await ds.query(
+      `${monthSales} SELECT day, COUNT(*)::int AS count, SUM(total_usd) AS total FROM month_sales GROUP BY day ORDER BY day`,
+      params
+    );
+    const products: Array<{ day: number; name: string; total: string }> = await ds.query(
+      `${monthSales}
+       SELECT day, name, total FROM (
+         SELECT m.day, p.name, SUM(i.subtotal) AS total,
+                ROW_NUMBER() OVER (PARTITION BY m.day ORDER BY SUM(i.subtotal) DESC, p.name) AS position
+         FROM month_sales m JOIN sale_items i ON i.sale_id = m.id JOIN products p ON p.id = i.product_id
+         GROUP BY m.day, p.name
+       ) ranked WHERE position <= 3 ORDER BY day, position`,
+      params
+    );
+
+    return days.map(({ day, count, total }) => ({
+      day,
+      count,
+      total_usd: toNumber(total),
+      top_products: products.filter((product) => product.day === day).map(({ name, total: usd }) => ({ name, total_usd: toNumber(usd) })),
+    }));
   }
 
   async getSalesBetweenDates(startDate: Date, endDate?: Date, sellerId?: string): Promise<Sale[]> {
@@ -593,150 +645,109 @@ export class PostgresAdapter implements DatabaseAdapter {
     return list.map((s) => this.mapSaleEntity(s));
   }
 
+  private async findSale(manager: EntityManager, where: FindOptionsWhere<SaleEntity>): Promise<Sale | null> {
+    const sale = await manager.getRepository(SaleEntity).findOne({
+      where,
+      relations: { client: true, items: { product: true }, payments: true, creator_profile: true },
+    });
+    return sale && this.mapSaleEntity(sale);
+  }
+
   async getSaleById(id: string): Promise<Sale> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(SaleEntity);
-    const s = await repo.findOne({
-      where: { id },
-      relations: {
-        client: true,
-        items: {
-          product: true,
-        },
-        payments: true,
-        creator_profile: true,
-      },
-    });
-    if (!s) throw new Error('Venta no encontrada');
-    return this.mapSaleEntity(s, ['PENDING', 'PARTIAL'].includes(s.status));
+    const sale = await this.findSale((await getDataSource()).manager, { id });
+    if (!sale) throw new AppError('Venta no encontrada', 404);
+    return sale;
   }
 
-  async createSale(input: CreateSaleInput): Promise<Sale> {
+  async getSaleByIdempotencyKey(key: string): Promise<Sale | null> {
+    return this.findSale((await getDataSource()).manager, { idempotency_key: key });
+  }
+
+  async createSale(input: NewSale): Promise<{ sale: Sale; created: boolean }> {
     const ds = await getDataSource();
-    
-    // Usamos TypeORM Transaction para garantizar consistencia y replicar el comportamiento de rollback
-    return await ds.transaction(async (manager) => {
-      // 1. Crear la cabecera
-      const saleRepo = manager.getRepository(SaleEntity);
-      const sale = saleRepo.create({
-        client_id: input.client_id,
-        total_usd: input.total_usd,
-        total_bs: input.total_bs,
-        status: input.status,
-        created_by: input.created_by || undefined,
-        created_at: input.created_at || new Date(),
+
+    try {
+      return await ds.transaction(async (manager) => {
+        const { id } = await manager.getRepository(SaleEntity).save({
+          client_id: input.client_id,
+          total_usd: input.total_usd,
+          total_bs: input.total_bs,
+          status: input.status,
+          created_by: input.created_by,
+          created_at: input.created_at,
+          idempotency_key: input.idempotency_key ?? null,
+        });
+        await this.saveItems(manager, id, input.items);
+        if (input.paid_usd > 0) {
+          await manager.getRepository(PaymentEntity).save({ sale_id: id, amount_usd: input.paid_usd, amount_bs: input.paid_bs });
+        }
+        return { sale: (await this.findSale(manager, { id }))!, created: true };
       });
-      const savedSale = await saleRepo.save(sale);
-      const saleId = savedSale.id;
-
-      // 2. Crear los items
-      const itemRepo = manager.getRepository(SaleItemEntity);
-      const itemsToInsert = input.items.map((item) => {
-        return itemRepo.create({
-          sale_id: saleId,
-          product_id: item.product_id,
-          quantity: item.quantity,
-          unit_price: item.unit_price,
-          subtotal: item.quantity * item.unit_price,
-        });
-      });
-      await itemRepo.save(itemsToInsert);
-
-      // 3. Crear pagos automáticos si aplica
-      const paymentRepo = manager.getRepository(PaymentEntity);
-      if (input.status === 'PAID') {
-        const payment = paymentRepo.create({
-          sale_id: saleId,
-          amount_usd: input.total_usd,
-          amount_bs: input.total_bs,
-        });
-        await paymentRepo.save(payment);
-      } else if (input.status === 'PARTIAL' && input.partial_payment_usd && input.partial_payment_usd > 0) {
-        const partialUsd = input.partial_payment_usd;
-        const rate = input.total_usd > 0 ? (input.total_bs / input.total_usd) : 0;
-        const partialBs = Math.round(partialUsd * rate * 100) / 100;
-
-        const payment = paymentRepo.create({
-          sale_id: saleId,
-          amount_usd: partialUsd,
-          amount_bs: partialBs,
-        });
-        await paymentRepo.save(payment);
+    } catch (error) {
+      if (!(error instanceof QueryFailedError)) throw error;
+      const { code, constraint } = error.driverError;
+      // Otra petición con la misma clave llegó a la vez: esa es la venta
+      if (code === '23505' && constraint === 'UQ_sales_idempotency_key' && input.idempotency_key) {
+        const sale = await this.getSaleByIdempotencyKey(input.idempotency_key);
+        if (sale) return { sale, created: false };
       }
-
-      // 4. Retornar la venta creada con todas sus relaciones
-      const finalSale = await manager.getRepository(SaleEntity).findOne({
-        where: { id: saleId },
-        relations: {
-          client: true,
-          items: {
-            product: true,
-          },
-          payments: true,
-          creator_profile: true,
-        },
-      });
-      
-      if (!finalSale) throw new Error('Error al recuperar venta creada');
-      return this.mapSaleEntity(finalSale);
-    });
-  }
-
-  async updateSaleStatus(id: string, status: SaleStatus): Promise<Sale> {
-    return this.updateSale(id, { status });
-  }
-
-  async updateSale(
-    id: string,
-    input: {
-      status?: SaleStatus;
-      items?: Array<{ product_id: string; quantity: number; unit_price: number }>;
+      if (code === '23503') throw new AppError('El cliente o uno de los productos ya no existe.');
+      throw error;
     }
-  ): Promise<Sale> {
+  }
+
+  private async saveItems(manager: EntityManager, saleId: string, items: NewSale['items']) {
+    await manager.getRepository(SaleItemEntity).save(items.map((item) => ({
+      sale_id: saleId,
+      ...item,
+      subtotal: roundMoney(item.quantity * item.unit_price),
+    })));
+  }
+
+  /** Bloquea al cliente mientras dura la transacción: sus pagos y ediciones van de uno en uno. */
+  private async lockClient(manager: EntityManager, id: string) {
+    const client = await manager.getRepository(ClientEntity).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+    if (!client) throw new AppError('Cliente no encontrado', 404);
+  }
+
+  async updateSale(id: string, input: UpdateSaleInput): Promise<Sale> {
+    const latestRate = input.items ? await this.getLatestExchangeRate() : null;
     const ds = await getDataSource();
+
     return await ds.transaction(async (manager) => {
       const saleRepo = manager.getRepository(SaleEntity);
+      const found = await saleRepo.findOne({ where: { id }, select: { id: true, client_id: true } });
+      if (!found) throw new AppError('Venta no encontrada', 404);
+      await this.lockClient(manager, found.client_id);
+
+      // Se lee después del bloqueo para no pisar un pago que se estuviera registrando
       const sale = await saleRepo.findOne({ where: { id } });
-      if (!sale) throw new Error('Venta no encontrada');
+      if (!sale) throw new AppError('Venta no encontrada', 404);
 
       if (input.status) {
         sale.status = input.status;
-
-        if (input.status === 'PENDING') {
-          await manager.getRepository(PaymentEntity).delete({ sale_id: id });
-        }
+        if (input.status === 'PENDING') await manager.getRepository(PaymentEntity).delete({ sale_id: id });
       }
 
       if (input.items) {
-        const itemRepo = manager.getRepository(SaleItemEntity);
-        await itemRepo.delete({ sale_id: id });
-
-        const total_usd = input.items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
-        const latestRate = await this.getLatestExchangeRate();
-        const currentTotalUsd = toNumber(sale.total_usd);
-        const currentTotalBs = toNumber(sale.total_bs);
-        const rate = latestRate?.rate || (currentTotalUsd > 0 ? currentTotalBs / currentTotalUsd : 0);
-        const total_bs = Math.round(total_usd * rate * 100) / 100;
-
-        sale.total_usd = total_usd;
-        sale.total_bs = total_bs;
-
-        if (input.items.length > 0) {
-          const newItems = input.items.map((item) =>
-            itemRepo.create({
-              sale_id: id,
-              product_id: item.product_id,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              subtotal: item.quantity * item.unit_price,
-            })
-          );
-          await itemRepo.save(newItems);
+        const productIds = [...new Set(input.items.map((item) => item.product_id))];
+        if (await manager.getRepository(ProductEntity).countBy({ id: In(productIds) }) !== productIds.length) {
+          throw new AppError('Uno de los productos ya no existe.');
         }
+
+        const items = input.items.map((item) => ({ ...item, unit_price: roundMoney(item.unit_price) }));
+        const total = roundMoney(items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0));
+        const oldTotal = toNumber(sale.total_usd);
+        const rate = latestRate?.rate ?? (oldTotal > 0 ? toNumber(sale.total_bs) / oldTotal : 0);
+        sale.total_usd = total;
+        sale.total_bs = roundMoney(total * rate);
+
+        await manager.getRepository(SaleItemEntity).delete({ sale_id: id });
+        await this.saveItems(manager, id, items);
       }
 
       await saleRepo.save(sale);
-      return this.getSaleById(id);
+      return (await this.findSale(manager, { id }))!;
     });
   }
 
@@ -745,13 +756,12 @@ export class PostgresAdapter implements DatabaseAdapter {
     const repo = ds.getRepository(SaleEntity);
     const result = await repo.delete(id);
 
-    if (!result.affected) throw new Error('Venta no encontrada');
+    if (!result.affected) throw new AppError('Venta no encontrada', 404);
   }
 
   async getDebts(sellerId?: string): Promise<Sale[]> {
     const ds = await getDataSource();
     const repo = ds.getRepository(SaleEntity);
-    // Consulta similar a getDebts de Supabase (.in('status', ['PENDING', 'PARTIAL']))
     const debts = await repo.createQueryBuilder('sale')
       .leftJoinAndSelect('sale.client', 'client')
       .leftJoinAndSelect('sale.payments', 'payment')
@@ -763,62 +773,71 @@ export class PostgresAdapter implements DatabaseAdapter {
       .orderBy('sale.created_at', 'DESC')
       .getMany();
 
-    return debts.map((s) => this.mapSaleEntity(s, true));
-  }
-
-  async getClientDebts(clientId: string): Promise<any[]> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(SaleEntity);
-    
-    const sales = await repo.createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.payments', 'payment')
-      .leftJoinAndSelect('sale.items', 'item')
-      .leftJoinAndSelect('item.product', 'product')
-      .where('sale.client_id = :clientId', { clientId })
-      .andWhere('sale.status IN (:...statuses)', { statuses: ['PENDING', 'PARTIAL'] })
-      .orderBy('sale.created_at', 'ASC')
-      .getMany();
-
-    return sales.map((s) => ({
-      id: s.id,
-      total_usd: this.mapSaleEntity(s, true).total_usd,
-      created_at: s.created_at.toISOString(),
-      payments: s.payments?.map((p) => ({
-        amount_usd: toNumber(p.amount_usd),
-      })),
-    }));
+    return debts.map((s) => this.mapSaleEntity(s));
   }
 
   // --- PAGOS ---
-  async createPayment(input: CreatePaymentInput): Promise<Payment> {
+  async registerPayment(input: CreatePaymentInput | CreateClientPaymentInput): Promise<{ payments: Payment[]; created: boolean }> {
     const ds = await getDataSource();
-    const repo = ds.getRepository(PaymentEntity);
-    const payment = repo.create({
-      sale_id: input.sale_id,
-      amount_usd: input.amount_usd,
-      amount_bs: input.amount_bs,
-    });
-    const saved = await repo.save(payment);
-    return {
-      id: saved.id,
-      sale_id: saved.sale_id,
-      amount_usd: toNumber(saved.amount_usd),
-      amount_bs: toNumber(saved.amount_bs),
-      created_at: saved.created_at.toISOString(),
-    };
-  }
 
-  async getPaymentsBySaleId(saleId: string): Promise<Payment[]> {
-    const ds = await getDataSource();
-    const repo = ds.getRepository(PaymentEntity);
-    const list = await repo.find({ where: { sale_id: saleId } });
-    return list.map((p) => ({
-      id: p.id,
-      sale_id: p.sale_id,
-      amount_usd: toNumber(p.amount_usd),
-      amount_bs: toNumber(p.amount_bs),
-      created_at: p.created_at.toISOString(),
-    }));
+    return await ds.transaction(async (manager) => {
+      const saleRepo = manager.getRepository(SaleEntity);
+      const paymentRepo = manager.getRepository(PaymentEntity);
+      const saleId = 'sale_id' in input ? input.sale_id : undefined;
+
+      const clientId = 'client_id' in input
+        ? input.client_id
+        : (await saleRepo.findOne({ where: { id: saleId } }))?.client_id;
+      if (!clientId) throw new AppError('Venta no encontrada', 404);
+      await this.lockClient(manager, clientId);
+
+      if (input.idempotency_key) {
+        const previous = await paymentRepo.find({ where: { idempotency_key: input.idempotency_key } });
+        if (previous.length > 0) return { payments: previous.map(mapPayment), created: false };
+      }
+
+      const sales = await saleRepo.find({
+        where: { client_id: clientId, status: In(['PENDING', 'PARTIAL']), ...(saleId ? { id: saleId } : {}) },
+        relations: { payments: true },
+        order: { created_at: 'ASC' },
+      });
+      const debts = sales
+        .map((sale) => ({
+          sale,
+          owed: toCents(toNumber(sale.total_usd)) - sale.payments.reduce((sum, payment) => sum + toCents(toNumber(payment.amount_usd)), 0),
+        }))
+        .filter(({ owed }) => owed > 0);
+      if (debts.length === 0) throw new AppError('No hay deudas pendientes por pagar.', 409);
+
+      const totalUsd = toCents(input.amount_usd);
+      const totalOwed = debts.reduce((sum, { owed }) => sum + owed, 0);
+      if (totalUsd > totalOwed) {
+        throw new AppError(`El pago ($${input.amount_usd.toFixed(2)}) supera la deuda ($${fromCents(totalOwed).toFixed(2)}).`);
+      }
+
+      // Se paga primero la venta más antigua; la última se lleva el resto en bolívares para que la suma sea exacta
+      const totalBs = toCents(input.amount_bs);
+      let leftUsd = totalUsd;
+      let leftBs = totalBs;
+      const payments: PaymentEntity[] = [];
+      for (const { sale, owed } of debts) {
+        if (leftUsd <= 0) break;
+        const usd = Math.min(leftUsd, owed);
+        const bs = usd === leftUsd ? leftBs : Math.round((usd / totalUsd) * totalBs);
+        leftUsd -= usd;
+        leftBs -= bs;
+
+        payments.push(await paymentRepo.save(paymentRepo.create({
+          sale_id: sale.id,
+          amount_usd: fromCents(usd),
+          amount_bs: fromCents(bs),
+          idempotency_key: input.idempotency_key ?? null,
+        })));
+        await saleRepo.update(sale.id, { status: usd === owed ? 'PAID' : 'PARTIAL' });
+      }
+
+      return { payments: payments.map(mapPayment), created: true };
+    });
   }
 
   // --- TASA DE CAMBIO ---
@@ -863,83 +882,37 @@ export class PostgresAdapter implements DatabaseAdapter {
     weekEndDate.setDate(weekEndDate.getDate() + 7);
     const monthDate = new Date(monthStart);
 
-    // 1. Ventas de Hoy
-    const todaySalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :todayDate', { todayDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const todaySales = toNumber(todaySalesData?.sum);
+    const seller = sellerId ?? null;
+    const [totals]: Array<Record<'today' | 'week' | 'month', string | null>> = await ds.query(
+      `SELECT SUM(total_usd) FILTER (WHERE created_at >= $1) AS today,
+              SUM(total_usd) FILTER (WHERE created_at >= $2 AND created_at < $3) AS week,
+              SUM(total_usd) FILTER (WHERE created_at >= $4) AS month
+       FROM sales
+       WHERE created_at >= LEAST($1::timestamptz, $2::timestamptz, $4::timestamptz) AND ($5::uuid IS NULL OR created_by = $5::uuid)`,
+      [todayDate, weekDate, weekEndDate, monthDate, seller]
+    );
 
-    // 2. Ventas de la Semana
-    const weekSalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :weekDate', { weekDate })
-      .andWhere('sale.created_at < :weekEndDate', { weekEndDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const weekSales = toNumber(weekSalesData?.sum);
+    const [pending]: Array<{ amount: string | null }> = await ds.query(
+      `SELECT SUM(GREATEST(s.total_usd - paid.usd, 0)) AS amount
+       FROM sales s ${PAID_BY_SALE}
+       WHERE s.status IN ('PENDING', 'PARTIAL') AND ($1::uuid IS NULL OR s.created_by = $1::uuid)`,
+      [seller]
+    );
 
-    // 3. Ventas del Mes
-    const monthSalesData = await saleRepo.createQueryBuilder('sale')
-      .select('SUM(sale.total_usd)', 'sum')
-      .where('sale.created_at >= :monthDate', { monthDate })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getRawOne();
-    const monthSales = toNumber(monthSalesData?.sum);
+    const topClients: Array<{ client_id: string; client_name: string; total_spent: string; sales_count: number }> = await ds.query(
+      `SELECT c.id AS client_id, c.name AS client_name, SUM(s.total_usd) AS total_spent, COUNT(*)::int AS sales_count
+       FROM sales s JOIN clients c ON c.id = s.client_id
+       WHERE $1::uuid IS NULL OR s.created_by = $1::uuid
+       GROUP BY c.id, c.name ORDER BY total_spent DESC, c.name LIMIT 5`,
+      [seller]
+    );
 
-    // 4. Monto pendiente por cobrar (deudas)
-    const pendingSales = await saleRepo.createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.payments', 'payment')
-      .leftJoinAndSelect('sale.items', 'item')
-      .leftJoinAndSelect('item.product', 'product')
-      .where('sale.status IN (:...statuses)', { statuses: ['PENDING', 'PARTIAL'] })
-      .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getMany();
-
-    let pendingAmount = 0;
-    pendingSales.forEach((sale) => {
-      const totalPaid = (sale.payments || []).reduce((acc, curr) => acc + toNumber(curr.amount_usd), 0);
-      const currentTotalUsd = this.mapSaleEntity(sale, true).total_usd;
-      const outstanding = currentTotalUsd - totalPaid;
-      if (outstanding > 0) {
-        pendingAmount += outstanding;
-      }
-    });
-
-    // 5. Clientes top (más compras)
-    const allSalesWithClients = await saleRepo.createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.client', 'client')
-      .where(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
-      .getMany();
-
-    const clientMap: Record<string, { name: string; totalSpent: number; count: number }> = {};
-    allSalesWithClients.forEach((sale) => {
-      if (sale.client) {
-        const cId = sale.client.id;
-        if (!clientMap[cId]) {
-          clientMap[cId] = { name: sale.client.name, totalSpent: 0, count: 0 };
-        }
-        clientMap[cId].totalSpent += toNumber(sale.total_usd);
-        clientMap[cId].count += 1;
-      }
-    });
-
-    const topClients = Object.entries(clientMap)
-      .map(([id, info]) => ({
-        client_id: id,
-        client_name: info.name,
-        total_spent: info.totalSpent,
-        sales_count: info.count,
-      }))
-      .sort((a, b) => b.total_spent - a.total_spent)
-      .slice(0, 5);
-
-    // 6. Datos semanales para el gráfico (últimos 7 días)
+    // Datos semanales para el gráfico (últimos 7 días)
     const chartStart = new Date();
     chartStart.setHours(0, 0, 0, 0);
     chartStart.setDate(chartStart.getDate() - 6);
     const weekSalesList = await saleRepo.createQueryBuilder('sale')
+      .select(['sale.id', 'sale.created_at', 'sale.total_usd'])
       .where('sale.created_at >= :chartStart', { chartStart })
       .andWhere(sellerId ? 'sale.created_by = :sellerId' : '1=1', { sellerId })
       .getMany();
@@ -967,11 +940,11 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
 
     return {
-      todaySales,
-      weekSales,
-      monthSales,
-      pendingAmount,
-      topClients,
+      todaySales: toNumber(totals.today),
+      weekSales: toNumber(totals.week),
+      monthSales: toNumber(totals.month),
+      pendingAmount: toNumber(pending.amount),
+      topClients: topClients.map((client) => ({ ...client, total_spent: toNumber(client.total_spent) })),
       weeklyChartData,
     };
   }
@@ -981,7 +954,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const ds = await getDataSource();
     const repo = ds.getRepository(AuditLogEntity);
 
-    const where: any = {};
+    const where: FindOptionsWhere<AuditLogEntity> = {};
     if (startDate && endDate) {
       const start = new Date(startDate.includes('T') ? startDate : `${startDate}T00:00:00.000Z`);
       const end = new Date(endDate.includes('T') ? endDate : `${endDate}T23:59:59.999Z`);
@@ -1132,7 +1105,7 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     // 1. Obtener producto para asegurar existencia y precio
     const product = await prodRepo.findOne({ where: { id: input.product_id } });
-    if (!product) throw new Error('Producto no encontrado');
+    if (!product) throw new AppError('Producto no encontrado', 404);
 
     let totalCost = input.total_cost !== undefined ? input.total_cost : 0;
     let unitCost = input.unit_cost !== undefined ? input.unit_cost : 0;
@@ -1164,9 +1137,7 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     // 3. Revisar si el producto ya existe en los items de esta previsión
     const existingItem = active.items?.find((i) => i.product_id === input.product_id);
-    console.log('Existing item', existingItem);
     if (existingItem) {
-      console.log('Updating existing item');
       existingItem.estimated_quantity += input.estimated_quantity;
       existingItem.total_cost = (Number(existingItem.total_cost) || 0) + totalCost;
       existingItem.unit_cost = existingItem.estimated_quantity > 0
@@ -1174,7 +1145,6 @@ export class PostgresAdapter implements DatabaseAdapter {
         : unitCost;
       await itemRepo.save(existingItem);
     } else {
-      console.log('Creating new item');
       const newItem = itemRepo.create({
         prediction_id: active.id,
         product_id: input.product_id,
@@ -1200,7 +1170,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const predRepo = ds.getRepository(PredictionEntity);
     const item = await itemRepo.findOne({ where: { id: itemId } });
 
-    if (!item) throw new Error('Item de previsión no encontrado');
+    if (!item) throw new AppError('Item de previsión no encontrado', 404);
 
     if (input.estimated_quantity !== undefined) {
       item.estimated_quantity = input.estimated_quantity;
@@ -1257,14 +1227,19 @@ export class PostgresAdapter implements DatabaseAdapter {
       order: { started_at: 'DESC' },
     });
 
+    // Vendido de cada producto mientras duró cada previsión, en una sola consulta
+    const soldRows: Array<{ prediction_id: string; product_id: string; quantity: number; amount: string }> = await ds.query(
+      `SELECT p.id AS prediction_id, i.product_id, SUM(i.quantity)::int AS quantity, SUM(i.subtotal) AS amount
+       FROM predictions p
+       JOIN sales s ON s.created_at >= p.started_at AND s.created_at <= COALESCE(p.finished_at, now())
+       JOIN sale_items i ON i.sale_id = s.id
+       GROUP BY p.id, i.product_id`
+    );
+    const soldByItem = new Map(soldRows.map((row) => [`${row.prediction_id}:${row.product_id}`, row]));
+
     const historyItems: PredictionHistoryItem[] = [];
 
     for (const p of predictions) {
-      const startDate = new Date(p.started_at);
-      const endDate = p.finished_at ? new Date(p.finished_at) : new Date();
-
-      // Ventas ocurridas en ese período
-      const sales = await this.getSalesBetweenDates(startDate, endDate);
 
       let totalEstQty = 0;
       let totalEstSales = 0;
@@ -1283,18 +1258,9 @@ export class PostgresAdapter implements DatabaseAdapter {
         totalEstSales += estQty * uPrice;
         totalEstProfit += estQty * uPrice - totalCost;
 
-        // Calcular ventas reales para este producto
-        let prodSoldQty = 0;
-        let prodRealSales = 0;
-
-        for (const sale of sales) {
-          for (const sItem of sale.items || []) {
-            if (sItem.product_id === item.product_id) {
-              prodSoldQty += sItem.quantity;
-              prodRealSales += toNumber(sItem.subtotal);
-            }
-          }
-        }
+        const sold = soldByItem.get(`${p.id}:${item.product_id}`);
+        const prodSoldQty = sold?.quantity ?? 0;
+        const prodRealSales = toNumber(sold?.amount);
 
         totalSoldQty += prodSoldQty;
         totalRealSales += prodRealSales;
